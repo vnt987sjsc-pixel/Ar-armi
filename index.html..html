@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>AR ARMY — Prototype 0.1</title>
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  body{margin:0;background:#101820;color:#eef4f5;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden}
+  #stage{position:fixed;inset:0}
+  #camera{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none;background:#111}
+  #game{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(3,10,14,.78),transparent 26%,transparent 66%,rgba(3,10,14,.8));pointer-events:none}
+  header{position:absolute;top:env(safe-area-inset-top,12px);left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;pointer-events:none}
+  .brand,.stat,.panel{background:rgba(9,18,23,.82);border:1px solid rgba(255,255,255,.15);backdrop-filter:blur(12px);border-radius:13px;padding:9px 12px}
+  .brand{font-weight:900;letter-spacing:1.5px;color:#d7e8d8}
+  .stat{font-size:12px;color:#cbd7dc}
+  #hint{position:absolute;top:75px;left:12px;right:12px;text-align:center;font-size:13px;color:#f3f6ef;text-shadow:0 2px 5px #000;pointer-events:none}
+  #bottom{position:absolute;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:12px;right:12px;display:grid;gap:9px}
+  .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  button{border:1px solid rgba(255,255,255,.2);border-radius:12px;padding:12px 14px;background:rgba(13,27,34,.92);color:#f5f7f5;font-size:14px;font-weight:650;min-height:44px}
+  button.primary{background:#b7cc9c;color:#142018;border-color:#d8e8c6}
+  button:active{transform:scale(.97)}
+  #selected{font-size:12px;color:#d9e4dc;text-align:center;text-shadow:0 2px 5px #000}
+  #error{position:absolute;top:42%;left:20px;right:20px;text-align:center;color:#ffd4bc;font-size:13px;display:none}
+  .small{font-size:11px;color:#9eafb5;text-align:center}
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="camera" autoplay playsinline muted></video>
+  <canvas id="game"></canvas>
+  <div class="shade"></div>
+  <header>
+    <div class="brand">AR ARMY</div>
+    <div class="stat">PROTOTYPE 0.1 · משימת אימון</div>
+  </header>
+  <div id="hint">בחר את הטנק וגרור אותו למיקום חדש בשדה הקרב</div>
+  <div id="error"></div>
+  <div id="bottom">
+    <div id="selected">יחידה נבחרת: טנק סער 01</div>
+    <div class="row">
+      <button class="primary" id="cameraBtn">הפעל מצלמה</button>
+      <button id="moveBtn">מצב הזזה: פעיל</button>
+      <button id="rotateBtn">סובב טנק</button>
+    </div>
+    <div class="row">
+      <button id="resetBtn">איפוס שדה</button>
+      <button id="zoomBtn">שנה זווית</button>
+    </div>
+    <div class="small">אב טיפוס תלת־ממדי בדפדפן · עדיין ללא מעקב AR מרחבי</div>
+  </div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const canvas=document.querySelector('#game');
+const video=document.querySelector('#camera');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x778477);
+scene.fog=new THREE.Fog(0x778477,17,34);
+const camera=new THREE.PerspectiveCamera(43,innerWidth/innerHeight,.1,100);
+camera.position.set(8,10,13);
+camera.lookAt(0,0,0);
+
+scene.add(new THREE.HemisphereLight(0xdce8f1,0x515b45,2.0));
+const sun=new THREE.DirectionalLight(0xffedcf,3.0);
+sun.position.set(-6,12,7);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(18,13),new THREE.MeshStandardMaterial({color:0x777d62,roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(18,18,0x59634d,0x68745b);grid.position.y=.015;scene.add(grid);
+
+function box(parent,w,h,d,color,x,y,z,materialProps={}){
+ const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color,roughness:.82,...materialProps}));
+ m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;
+}
+function makeTank(){
+ const g=new THREE.Group();
+ box(g,2.15,.48,1.35,0x465442,0,.52,0);
+ box(g,1.25,.42,.98,0x59684a,0,.91,-.03);
+ const turret=box(g,.78,.27,.78,0x687452,0,1.22,-.05);
+ const barrel=box(g,.12,.13,1.05,0x343c35,0,1.23,.72);
+ // tracks and road wheels
+ for(const side of [-1,1]){
+   box(g,2.28,.34,.22,0x202522,0,.35,side*.72);
+   for(let i=-2;i<=2;i++){
+     const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.12,16),new THREE.MeshStandardMaterial({color:0x252a26}));
+     wheel.rotation.z=Math.PI/2;wheel.position.set(i*.36,.37,side*.85);wheel.castShadow=true;g.add(wheel);
+   }
+ }
+ // hatch
+ const hatch=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.09,16),new THREE.MeshStandardMaterial({color:0x30382e}));
+ hatch.position.set(-.22,1.39,-.1);g.add(hatch);
+ g.userData.turret=turret;g.userData.barrel=barrel;
+ return g;
+}
+const tank=makeTank();tank.position.set(-2,0,-1);scene.add(tank);
+const enemy=makeTank();enemy.scale.setScalar(.82);enemy.position.set(3,0,-3.4);enemy.rotation.y=Math.PI;scene.add(enemy);
+const unitRing=new THREE.Mesh(new THREE.RingGeometry(1.25,1.34,48),new THREE.MeshBasicMaterial({color:0xc7e6a0,side:THREE.DoubleSide}));
+unitRing.rotation.x=-Math.PI/2;unitRing.position.set(-2,.035,-1);scene.add(unitRing);
+
+function addTree(x,z){
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,.65,7),new THREE.MeshStandardMaterial({color:0x574631}));
+ trunk.position.set(x,.32,z);trunk.castShadow=true;scene.add(trunk);
+ const crown=new THREE.Mesh(new THREE.ConeGeometry(.58,1.35,8),new THREE.MeshStandardMaterial({color:0x344b36}));
+ crown.position.set(x,1.15,z);crown.castShadow=true;scene.add(crown);
+}
+[[-6,-4],[-5,3],[5,3],[6,-1]].forEach(p=>addTree(...p));
+box(scene,2,.65,.45,0x827d68,-4,.33,0);
+box(scene,1.4,.8,.5,0x6d7567,4,.4,1.7);
+
+let dragging=false,moveMode=true,zoomed=false,previous={x:0,y:0};
+const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2();
+const groundPlane=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+function pointerToGround(e){
+ const r=canvas.getBoundingClientRect();
+ pointer.x=((e.clientX-r.left)/r.width)*2-1;
+ pointer.y=-((e.clientY-r.top)/r.height)*2+1;
+ raycaster.setFromCamera(pointer,camera);
+ const p=new THREE.Vector3();
+ return raycaster.ray.intersectPlane(groundPlane,p)?p:null;
+}
+canvas.addEventListener('pointerdown',e=>{
+ const r=canvas.getBoundingClientRect();pointer.x=((e.clientX-r.left)/r.width)*2-1;pointer.y=-((e.clientY-r.top)/r.height)*2+1;
+ raycaster.setFromCamera(pointer,camera);
+ if(raycaster.intersectObject(tank,true).length){dragging=true;canvas.setPointerCapture(e.pointerId);document.querySelector('#selected').textContent='יחידה נבחרת: טנק סער 01 · נבחר';}
+});
+canvas.addEventListener('pointermove',e=>{
+ if(!dragging||!moveMode)return;
+ const p=pointerToGround(e);if(p){tank.position.x=THREE.MathUtils.clamp(p.x,-7,7);tank.position.z=THREE.MathUtils.clamp(p.z,-5,5);unitRing.position.set(tank.position.x,.035,tank.position.z);}
+});
+canvas.addEventListener('pointerup',()=>dragging=false);
+canvas.addEventListener('pointercancel',()=>dragging=false);
+
+document.querySelector('#rotateBtn').onclick=()=>tank.rotation.y+=Math.PI/4;
+document.querySelector('#moveBtn').onclick=()=>{moveMode=!moveMode;document.querySelector('#moveBtn').textContent='מצב הזזה: '+(moveMode?'פעיל':'כבוי');};
+document.querySelector('#resetBtn').onclick=()=>{tank.position.set(-2,0,-1);tank.rotation.set(0,0,0);unitRing.position.set(-2,.035,-1);camera.position.set(8,10,13);camera.lookAt(0,0,0);};
+document.querySelector('#zoomBtn').onclick=()=>{zoomed=!zoomed;camera.position.set(zoomed?5:8,zoomed?6:10,zoomed?9:13);camera.lookAt(0,0,0);};
+document.querySelector('#cameraBtn').onclick=async()=>{
+ const err=document.querySelector('#error');
+ try{
+   if(!navigator.mediaDevices?.getUserMedia)throw new Error('הדפדפן לא מאפשר גישה למצלמה. יש לפתוח את המשחק בקישור HTTPS.');
+   const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+   video.srcObject=stream;await video.play();video.style.display='block';scene.background=null;
+   document.querySelector('#cameraBtn').textContent='המצלמה פעילה';
+   document.querySelector('#hint').textContent='מצב מצלמה פעיל: זהו שילוב מצלמה ותלת־ממד, עדיין ללא נעילה למשטח';
+ }catch(e){err.style.display='block';err.textContent='לא ניתן להפעיל מצלמה: '+e.message+' יש לוודא שהאתר נפתח דרך HTTPS ולאשר הרשאת מצלמה.';}
+};
+
+function animate(){
+ requestAnimationFrame(animate);
+ tank.userData.turret.rotation.y=Math.sin(Date.now()*.0006)*.08;
+ renderer.render(scene,camera);
+}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>
+</body>
+</html>
