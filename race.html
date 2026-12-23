@@ -26,6 +26,11 @@ canvas{position:fixed;left:0;top:0;width:100vw!important;height:100%!important;t
 #sizeBar span{font-size:16px;text-shadow:0 2px 6px #000}
 #sizeBar button{padding:11px 18px;border:2px solid #fff5;border-radius:22px;background:#000a;color:#fff;font:800 16px system-ui}
 #sizeBar button.sel{background:linear-gradient(#ffe9a8,#ffb02e);color:#40260a;border-color:#ffd97a}
+#sensBar{position:fixed;bottom:204px;left:0;right:0;display:flex;justify-content:center;gap:9px;z-index:7;align-items:center}
+#sensBar span{font-size:16px;text-shadow:0 2px 6px #000}
+#sensBar button{padding:11px 18px;border:2px solid #fff5;border-radius:22px;background:#000a;color:#fff;font:800 16px system-ui}
+#sensBar button.sel{background:linear-gradient(#ffe9a8,#ffb02e);color:#40260a;border-color:#ffd97a}
+#version{position:fixed;top:8px;right:10px;z-index:7;padding:6px 12px;border-radius:16px;background:#000a;color:#ffd97a;font:800 14px system-ui;text-shadow:0 2px 6px #000}
 #btnSteer,#btnCalib{position:absolute;top:-64px;padding:9px 15px;border-radius:20px;background:#000a;font-size:15px}
 #btnSteer{right:12px}#btnCalib{right:150px;display:none}
 #controls button:active{transform:scale(.93);filter:brightness(1.25)}
@@ -44,6 +49,7 @@ canvas{position:fixed;left:0;top:0;width:100vw!important;height:100%!important;t
 </style></head>
 <body>
 <canvas id="c"></canvas>
+<div id="version">גרסה: היגוי רך</div>
 <div id="hud">🏎️ מירוץ הסלון AR<br>מירוץ מכוניות בין הרהיטים בבית!</div>
 <button id="mute">🔊</button>
 <div id="count"></div>
@@ -68,6 +74,8 @@ canvas{position:fixed;left:0;top:0;width:100vw!important;height:100%!important;t
   <path d="M50 4 a46 46 0 0 1 14 3" fill="none" stroke="#e2483d" stroke-width="11"/>
  </svg></div>
 </div>
+<div id="sensBar"><span>רגישות היגוי:</span>
+ <button data-sens="low">נמוכה</button><button data-sens="medium">בינונית</button><button data-sens="high">גבוהה</button></div>
 <div id="sizeBar"><span>גודל מסלול:</span>
  <button data-size="small">קטן</button><button data-size="medium">בינוני</button><button data-size="large">גדול</button></div>
 <button id="go">התחל</button>
@@ -150,6 +158,17 @@ function applySize(name){trackSize=name;TRACK.rx=SIZES[name].rx;TRACK.rz=SIZES[n
 applySize(trackSize);
 document.querySelectorAll('#sizeBar button').forEach(b=>
  b.onclick=e=>{e.stopPropagation();applySize(b.dataset.size);sfx(880,.12,'triangle',.18);});
+/* steering sensitivity: medium = half the original response (soft default) */
+const SENS={low:.3,medium:.5,high:.9};
+let steerSens=localStorage.getItem('mirotzSteerSens');
+if(!SENS[steerSens])steerSens='medium';
+function applySens(name){steerSens=name;
+ localStorage.setItem('mirotzSteerSens',name);
+ document.querySelectorAll('#sensBar button').forEach(b=>
+  b.classList.toggle('sel',b.dataset.sens===name));}
+applySens(steerSens);
+document.querySelectorAll('#sensBar button').forEach(b=>
+ b.onclick=e=>{e.stopPropagation();applySens(b.dataset.sens);sfx(880,.12,'triangle',.18);});
 
 function makeTex(draw,w=128,h=128){const c=document.createElement('canvas');c.width=w;c.height=h;
  draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);
@@ -425,10 +444,16 @@ function syncCar(dt){
 
 /* ---------------- simulation ---------------- */
 function steerInput(){
- if(steerMode==='wheel')return clamp(-wheelAngle/110,-1,1);
- if(tiltNeutral===null)return 0;
- const d=tiltGamma-tiltNeutral; // tilt right (gamma up) must turn right = negative steer
- return Math.abs(d)<2.5?0:clamp(-d/24,-1,1);}
+ let raw=0;
+ if(steerMode==='wheel')raw=clamp(-wheelAngle/125,-1,1);
+ else{
+  if(tiltNeutral===null)return 0;
+  const d=tiltGamma-tiltNeutral; // tilt right (gamma up) must turn right = negative steer
+  raw=clamp(-d/32,-1,1);}
+ const a=Math.abs(raw);
+ if(a<.06)return 0; /* small dead zone around center */
+ const shaped=Math.sign(raw)*Math.pow((a-.06)/.94,1.35); /* gentle near center */
+ return shaped*SENS[steerSens];}
 function collideFurniture(){
  const r=.2;
  for(const f of furniture){
@@ -494,7 +519,7 @@ function step(){
 
  /* driving physics */
  const steer=steerInput();
- car.steerVis+=(steer-car.steerVis)*Math.min(1,dt*9);
+ car.steerVis+=(steer-car.steerVis)*(1-Math.exp(-dt*4.2)); /* smoothing */
  const boosting=input.turbo&&car.turbo>0&&input.gas;
  if(boosting){car.turbo=Math.max(0,car.turbo-dt*42);
   turboSndT-=dt;if(turboSndT<=0){sndTurbo();turboSndT=.55;}}
@@ -506,7 +531,7 @@ function step(){
  car.speed=clamp(car.speed,-1.3,maxSpeed);
  if(Math.abs(car.speed)<.02&&!input.gas&&!input.brake)car.speed=0;
  const speedFactor=clamp(Math.abs(car.speed)/1.6,0,1)*
-  (1-clamp(Math.abs(car.speed)/maxSpeed,0,1)*.35);
+  (1-clamp(Math.abs(car.speed)/maxSpeed,0,1)*.55); /* calmer at speed */
  car.heading+=car.steerVis*2.5*speedFactor*dt*(car.speed<0?-1:1);
  const fwd=V(Math.sin(car.heading),0,Math.cos(car.heading));
  const target=fwd.multiplyScalar(car.speed);
@@ -585,7 +610,7 @@ cv.onpointerdown=e=>{
   world.position.copy(p);
   world.rotation.y=Math.atan2(camera.position.x-p.x,camera.position.z-p.z);
   world.updateMatrixWorld(true);
-  placed=world.visible=true;car.group.visible=true;$('sizeBar').style.display='none';
+  placed=world.visible=true;car.group.visible=true;$('sizeBar').style.display='none';$('sensBar').style.display='none';
   buildTrack();resetCarToStart();beginMarking();
   return;}
  if(phase==='mark'){
