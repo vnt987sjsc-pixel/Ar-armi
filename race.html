@@ -19,8 +19,13 @@ canvas{position:fixed;left:0;top:0;width:100vw!important;height:100%!important;t
 #btnGas{position:absolute;bottom:26px;left:16px;width:104px;height:104px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#7ee787,#1d9e4b 70%)}
 #btnBrake{position:absolute;bottom:26px;left:134px;width:82px;height:82px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff9d8a,#d63a2a 70%)}
 #btnTurbo{position:absolute;bottom:142px;left:34px;width:78px;height:78px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a8,#ff8c2e 70%);color:#40260a}
-#btnLeft,#btnRight{position:absolute;bottom:34px;width:88px;height:88px;border-radius:50%;background:#000b;font-size:38px;display:none}
-#btnRight{right:16px}#btnLeft{right:118px}
+#wheel{position:absolute;bottom:22px;right:16px;width:158px;height:158px;border-radius:50%;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none;filter:drop-shadow(0 6px 16px #000a)}
+#wheelSvg{width:100%;height:100%;display:block}
+#wheel.returning #wheelSvg{transition:transform .28s cubic-bezier(.2,1.6,.4,1)}
+#sizeBar{position:fixed;bottom:148px;left:0;right:0;display:flex;justify-content:center;gap:9px;z-index:7;align-items:center}
+#sizeBar span{font-size:16px;text-shadow:0 2px 6px #000}
+#sizeBar button{padding:11px 18px;border:2px solid #fff5;border-radius:22px;background:#000a;color:#fff;font:800 16px system-ui}
+#sizeBar button.sel{background:linear-gradient(#ffe9a8,#ffb02e);color:#40260a;border-color:#ffd97a}
 #btnSteer,#btnCalib{position:absolute;top:-64px;padding:9px 15px;border-radius:20px;background:#000a;font-size:15px}
 #btnSteer{right:12px}#btnCalib{right:150px;display:none}
 #controls button:active{transform:scale(.93);filter:brightness(1.25)}
@@ -49,14 +54,22 @@ canvas{position:fixed;left:0;top:0;width:100vw!important;height:100%!important;t
 </div>
 <div id="turboWrap"><div id="turboBar"></div></div>
 <div id="controls">
- <button id="btnSteer">🎛️ היגוי: הטיה</button>
+ <button id="btnSteer">🎛️ היגוי: הגה</button>
  <button id="btnCalib">🎯 כיול</button>
  <button id="btnTurbo">טורבו 🔥</button>
  <button id="btnGas">גז</button>
  <button id="btnBrake">בלם</button>
- <button id="btnRight">▶</button>
- <button id="btnLeft">◀</button>
+ <div id="wheel" aria-label="הגה"><svg id="wheelSvg" viewBox="0 0 100 100">
+  <circle cx="50" cy="50" r="46" fill="none" stroke="#1c1f2b" stroke-width="11"/>
+  <circle cx="50" cy="50" r="46" fill="none" stroke="#454b63" stroke-width="4"/>
+  <path d="M50 50 L14 38 M50 50 L86 38 M50 50 L50 90" stroke="#2b3044" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="50" cy="50" r="14" fill="#2b3044" stroke="#ffd02e" stroke-width="3"/>
+  <circle cx="50" cy="50" r="5" fill="#ffd02e"/>
+  <path d="M50 4 a46 46 0 0 1 14 3" fill="none" stroke="#e2483d" stroke-width="11"/>
+ </svg></div>
 </div>
+<div id="sizeBar"><span>גודל מסלול:</span>
+ <button data-size="small">קטן</button><button data-size="medium">בינוני</button><button data-size="large">גדול</button></div>
 <button id="go">התחל</button>
 <div id="panel"><div id="card"><h1 id="pTitle"></h1><div id="stars"></div><p id="pText"></p>
 <button id="pBtn1"></button><button id="pBtn2" class="alt"></button></div></div>
@@ -121,11 +134,22 @@ const car={group:null,body:null,wheels:[],frontPivots:[],pos:V(0,0,2.4),vel:V(),
  speed:0,vy:0,y:0,steerVis:0,turbo:60,coins:0};
 const race={lap:1,nextGate:1,time:0,lapStart:0,bestLap:Infinity,lapTimes:[],countT:0,countStep:-1};
 const input={gas:false,brake:false,turbo:false,left:false,right:false};
-let steerMode='tilt',tiltGamma=0,tiltNeutral=null,lastHitSnd=0,turboSndT=0,dustT=0;
+let steerMode='wheel',tiltGamma=0,tiltNeutral=null,lastHitSnd=0,turboSndT=0,dustT=0;
+let wheelAngle=0,wheelDrag=null; // degrees, clockwise positive
 /* Ghost-ready: every run is recorded as timestamped poses; a future ghost
    racer only needs to replay `ghostRecording` (saved to localStorage). */
 let ghostRecording=[],ghostT=0;
 const TRACK={rx:3.2,rz:2.4,gates:8,laps:3};
+const SIZES={small:{rx:2.4,rz:1.8},medium:{rx:3.2,rz:2.4},large:{rx:4.5,rz:3.4}};
+let trackSize=localStorage.getItem('mirotzSize');
+if(!SIZES[trackSize])trackSize='medium';
+function applySize(name){trackSize=name;TRACK.rx=SIZES[name].rx;TRACK.rz=SIZES[name].rz;
+ localStorage.setItem('mirotzSize',name);
+ document.querySelectorAll('#sizeBar button').forEach(b=>
+  b.classList.toggle('sel',b.dataset.size===name));}
+applySize(trackSize);
+document.querySelectorAll('#sizeBar button').forEach(b=>
+ b.onclick=e=>{e.stopPropagation();applySize(b.dataset.size);sfx(880,.12,'triangle',.18);});
 
 function makeTex(draw,w=128,h=128){const c=document.createElement('canvas');c.width=w;c.height=h;
  draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);
@@ -358,7 +382,7 @@ function finishRace(){
  const newRecord=total<best;
  if(newRecord)localStorage.setItem('mirotzBest',String(total));
  try{localStorage.setItem('mirotzGhost',JSON.stringify(ghostRecording));}catch(e){}
- const par=78;
+ const par=78*(TRACK.rx/3.2);
  const stars=total<=par&&car.coins>=8?3:(total<=par*1.45||car.coins>=6)?2:1;
  $('pTitle').textContent='🏁 סיימת את המירוץ!';
  $('stars').innerHTML='<span>★</span>'.repeat(stars)+
@@ -401,10 +425,10 @@ function syncCar(dt){
 
 /* ---------------- simulation ---------------- */
 function steerInput(){
- if(steerMode==='buttons')return(input.left?1:0)-(input.right?1:0);
+ if(steerMode==='wheel')return clamp(-wheelAngle/110,-1,1);
  if(tiltNeutral===null)return 0;
- const d=tiltGamma-tiltNeutral;
- return Math.abs(d)<2.5?0:clamp(d/24,-1,1);}
+ const d=tiltGamma-tiltNeutral; // tilt right (gamma up) must turn right = negative steer
+ return Math.abs(d)<2.5?0:clamp(-d/24,-1,1);}
 function collideFurniture(){
  const r=.2;
  for(const f of furniture){
@@ -561,12 +585,12 @@ cv.onpointerdown=e=>{
   world.position.copy(p);
   world.rotation.y=Math.atan2(camera.position.x-p.x,camera.position.z-p.z);
   world.updateMatrixWorld(true);
-  placed=world.visible=true;car.group.visible=true;
+  placed=world.visible=true;car.group.visible=true;$('sizeBar').style.display='none';
   buildTrack();resetCarToStart();beginMarking();
   return;}
  if(phase==='mark'){
   const p=floorPoint(e);if(!p)return;
-  p.x=clamp(p.x,-6,6);p.z=clamp(p.z,-6,6);
+  p.x=clamp(p.x,-7,7);p.z=clamp(p.z,-7,7);
   if(!corner1){corner1=p;
    cornerMark=new THREE.Mesh(new THREE.SphereGeometry(.07,14,12),
     new THREE.MeshStandardMaterial({color:0xffd02e,emissive:0x8a5a00,emissiveIntensity:.9}));
@@ -592,14 +616,30 @@ function hold(id,key){
  el.addEventListener('pointercancel',off);
  el.addEventListener('contextmenu',e=>e.preventDefault());}
 hold('btnGas','gas');hold('btnBrake','brake');hold('btnTurbo','turbo');
-hold('btnLeft','left');hold('btnRight','right');
 $('btnSteer').onclick=e=>{e.stopPropagation();
- steerMode=steerMode==='tilt'?'buttons':'tilt';
- $('btnSteer').textContent=steerMode==='tilt'?'🎛️ היגוי: הטיה':'🎛️ היגוי: כפתורים';
- const show=steerMode==='buttons'?'block':'none';
- $('btnLeft').style.display=show;$('btnRight').style.display=show;
+ steerMode=steerMode==='wheel'?'tilt':'wheel';
+ $('btnSteer').textContent=steerMode==='wheel'?'🎛️ היגוי: הגה':'🎛️ היגוי: הטיה';
+ $('wheel').style.display=steerMode==='wheel'?'block':'none';
  $('btnCalib').style.display=steerMode==='tilt'?'block':'none';
  if(steerMode==='tilt')tiltNeutral=tiltGamma;};
+/* virtual steering wheel: drag to rotate, springs back to center on release */
+const wheelEl=$('wheel');
+function wheelPointerAngle(e){const r=wheelEl.getBoundingClientRect();
+ return Math.atan2(e.clientY-(r.top+r.height/2),e.clientX-(r.left+r.width/2))*180/Math.PI;}
+function setWheel(a){wheelAngle=clamp(a,-125,125);
+ $('wheelSvg').style.transform=`rotate(${wheelAngle}deg)`;}
+wheelEl.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();
+ wheelEl.classList.remove('returning');wheelEl.setPointerCapture(e.pointerId);
+ wheelDrag={start:wheelPointerAngle(e),angle:wheelAngle};});
+wheelEl.addEventListener('pointermove',e=>{if(!wheelDrag)return;e.preventDefault();
+ let d=wheelPointerAngle(e)-wheelDrag.start;
+ if(d>180)d-=360;if(d<-180)d+=360;
+ setWheel(wheelDrag.angle+d);});
+const wheelRelease=e=>{if(!wheelDrag)return;wheelDrag=null;
+ wheelEl.classList.add('returning');setWheel(0);};
+wheelEl.addEventListener('pointerup',wheelRelease);
+wheelEl.addEventListener('pointercancel',wheelRelease);
+wheelEl.addEventListener('contextmenu',e=>e.preventDefault());
 $('btnCalib').onclick=e=>{e.stopPropagation();tiltNeutral=tiltGamma;
  sfx(990,.15,'triangle',.2);};
 window.addEventListener('deviceorientation',e=>{
