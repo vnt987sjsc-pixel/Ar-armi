@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>WW2 Flak 88 AR - Fixed</title>
+  <!-- Tailwind CSS for responsive military HUD -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Heebo', sans-serif;
+      background: linear-gradient(180deg, #3a5f7d 0%, #6d90ab 55%, #b8c9d4 82%, #4a5443 100%);
+      touch-action: none;
+    }
+
+    /* Optional Rear Camera Feed for AR Mode */
+    #ar-video {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 1;
+      display: none;
+    }
+
+    /* Transparent WebGL Canvas */
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 2;
+      touch-action: none;
+    }
+
+    /* Vintage WW2 Military Glass Panels */
+    .hud-panel {
+      background: rgba(18, 24, 19, 0.72);
+      border: 1px solid rgba(208, 184, 130, 0.4);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Fixed center WW2 AA Ring Sight */
+    #ring-sight {
+      position: fixed;
+      left: 50%;
+      top: 46%;
+      width: 128px;
+      height: 128px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    /* Hitmarker flash */
+    #hitmarker {
+      position: fixed;
+      left: 50%;
+      top: 46%;
+      width: 56px;
+      height: 56px;
+      transform: translate(-50%, -50%) scale(0.75);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 11;
+      transition: opacity 0.1s ease, transform 0.1s ease;
+    }
+    #hitmarker.active {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1.1);
+    }
+
+    /* Virtual Joystick Styling */
+    #joystick-base {
+      touch-action: none;
+      background: radial-gradient(circle at center, rgba(24, 32, 26, 0.55) 0%, rgba(14, 18, 15, 0.8) 100%);
+      border: 2px solid rgba(212, 184, 134, 0.6);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5), inset 0 0 18px rgba(0, 0, 0, 0.55);
+    }
+
+    #joystick-knob {
+      touch-action: none;
+      pointer-events: none;
+      background: radial-gradient(circle at 35% 30%, #e0c693, #8f7443 72%, #524020);
+      border: 2px solid rgba(255, 244, 210, 0.8);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+      transform: translate(-50%, -50%);
+      transition: transform 0.12s ease-out;
+    }
+
+    #joystick-knob.dragging {
+      transition: none;
+    }
+
+    /* Big Right-Thumb Fire Button */
+    #fire-btn {
+      touch-action: none;
+      background: radial-gradient(circle at 35% 30%, #e3533d, #a32314 74%, #631108);
+      border: 3px solid #d4b886;
+      box-shadow: 0 6px 22px rgba(158, 34, 20, 0.65), inset 0 2px 6px rgba(255, 255, 255, 0.35);
+      transition: transform 0.06s ease, box-shadow 0.06s ease;
+    }
+
+    #fire-btn.firing {
+      transform: scale(0.92);
+      box-shadow: 0 2px 10px rgba(255, 110, 60, 0.9), inset 0 3px 10px rgba(0, 0, 0, 0.5);
+    }
+
+    @keyframes pulseOverheat {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    .overheated {
+      animation: pulseOverheat 0.45s infinite;
+    }
+  </style>
+</head>
+<body class="text-stone-100">
+
+  <!-- AR Camera Feed (behind transparent Three.js canvas) -->
+  <video id="ar-video" autoplay playsinline muted></video>
+
+  <!-- Main 3D WebGL Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Center WW2 Ring Sight HUD -->
+  <div id="ring-sight">
+    <svg viewBox="0 0 120 120" class="w-full h-full drop-shadow">
+      <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255, 232, 168, 0.85)" stroke-width="2" />
+      <circle cx="60" cy="60" r="30" fill="none" stroke="rgba(255, 232, 168, 0.65)" stroke-width="1.5" stroke-dasharray="6 4" />
+      <circle cx="60" cy="60" r="9" fill="none" stroke="rgba(255, 95, 65, 0.95)" stroke-width="1.8" />
+      <circle cx="60" cy="60" r="2.2" fill="#ff5733" />
+      <line x1="60" y1="2" x2="60" y2="26" stroke="rgba(255, 232, 168, 0.9)" stroke-width="2" />
+      <line x1="60" y1="94" x2="60" y2="118" stroke="rgba(255, 232, 168, 0.9)" stroke-width="2" />
+      <line x1="2" y1="60" x2="26" y2="60" stroke="rgba(255, 232, 168, 0.9)" stroke-width="2" />
+      <line x1="94" y1="60" x2="118" y2="60" stroke="rgba(255, 232, 168, 0.9)" stroke-width="2" />
+    </svg>
+  </div>
+
+  <!-- Hitmarker Flash -->
+  <div id="hitmarker">
+    <svg viewBox="0 0 48 48" class="w-full h-full">
+      <line x1="8" y1="8" x2="18" y2="18" stroke="#ff3b2f" stroke-width="4" stroke-linecap="round" />
+      <line x1="40" y1="8" x2="30" y2="18" stroke="#ff3b2f" stroke-width="4" stroke-linecap="round" />
+      <line x1="8" y1="40" x2="18" y2="30" stroke="#ff3b2f" stroke-width="4" stroke-linecap="round" />
+      <line x1="40" y1="40" x2="30" y2="30" stroke="#ff3b2f" stroke-width="4" stroke-linecap="round" />
+    </svg>
+  </div>
+
+  <!-- Toast Notification (replaces alert) -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 -translate-y-2 transition-all duration-200">
+    <div id="toast-text" class="hud-panel rounded-full px-4 py-1.5 text-xs sm:text-sm font-bold text-amber-200 whitespace-nowrap"></div>
+  </div>
+
+  <!-- Top Military HUD -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-2 sm:p-3 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+    <!-- Score / Kills / Wave -->
+    <div class="hud-panel rounded-xl px-3 py-1.5 sm:px-4 sm:py-2 flex items-center gap-3 sm:gap-5 pointer-events-auto">
+      <div class="text-center">
+        <div class="text-[10px] sm:text-xs text-amber-200/80 font-bold">ניקוד</div>
+        <div id="score-val" class="text-base sm:text-xl font-black text-amber-300 leading-tight">0</div>
+      </div>
+      <div class="w-px h-7 bg-amber-200/20"></div>
+      <div class="text-center">
+        <div class="text-[10px] sm:text-xs text-amber-200/80 font-bold">הפלות</div>
+        <div id="kills-val" class="text-base sm:text-xl font-black text-emerald-300 leading-tight">0</div>
+      </div>
+      <div class="w-px h-7 bg-amber-200/20"></div>
+      <div class="text-center">
+        <div class="text-[10px] sm:text-xs text-amber-200/80 font-bold">גל</div>
+        <div id="wave-val" class="text-base sm:text-xl font-black text-stone-100 leading-tight">1</div>
+      </div>
+    </div>
+
+    <!-- Action Buttons -->
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <button id="ar-btn" class="hud-panel active:scale-95 transition rounded-xl px-3 py-2 text-xs sm:text-sm font-bold text-amber-200 flex items-center gap-1.5">
+        <span id="ar-dot" class="w-2.5 h-2.5 rounded-full bg-stone-400"></span>
+        <span>מצב מצלמה / AR</span>
+      </button>
+      <button id="mute-btn" class="hud-panel active:scale-95 transition rounded-xl px-2.5 py-2 text-sm font-bold text-stone-200" title="השתק / הפעל שמע">🔊</button>
+      <button id="restart-btn" class="hud-panel active:scale-95 transition rounded-xl px-2.5 py-2 text-xs sm:text-sm font-bold text-amber-100" title="התחל מחדש">איפוס</button>
+    </div>
+  </header>
+
+  <!-- Bottom Multi-Touch Controls: LTR order so Joystick is LEFT, Heat is CENTER, Fire is RIGHT -->
+  <footer dir="ltr" class="fixed bottom-0 left-0 right-0 z-20 p-3 sm:p-5 flex items-end justify-between pointer-events-none">
+    <!-- Bottom-Left: Virtual Joystick -->
+    <div class="flex flex-col items-center gap-1 pointer-events-auto">
+      <div id="joystick-base" class="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full">
+        <div class="absolute left-1/2 top-0 bottom-0 w-px bg-amber-200/20 pointer-events-none"></div>
+        <div class="absolute top-1/2 left-0 right-0 h-px bg-amber-200/20 pointer-events-none"></div>
+        <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-12 h-12 rounded-full border border-dashed border-amber-200/25 pointer-events-none"></div>
+        <div id="joystick-knob" class="absolute left-1/2 top-1/2 w-12 h-12 sm:w-14 sm:h-14 rounded-full"></div>
+      </div>
+      <span dir="rtl" class="hud-panel rounded-full px-2.5 py-0.5 text-[10px] font-bold text-amber-100/90">כיוון</span>
+    </div>
+
+    <!-- Center: Barrel Heat Gauge -->
+    <div dir="rtl" class="hud-panel rounded-xl px-3 py-2 w-28 sm:w-44 mb-1 pointer-events-auto">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-[10px] sm:text-xs font-bold text-amber-100/90">חום קנה</span>
+        <span id="heat-status" class="text-[10px] font-bold text-emerald-300">תקין</span>
+      </div>
+      <div class="w-full h-2.5 rounded-full bg-black/55 overflow-hidden border border-amber-200/25">
+        <div id="heat-bar" class="h-full w-0 rounded-full" style="background: linear-gradient(90deg, #4ade80, #facc15, #ef4444);"></div>
+      </div>
+    </div>
+
+    <!-- Bottom-Right: Big Fire Button -->
+    <button id="fire-btn" dir="rtl" class="w-24 h-24 sm:w-28 sm:h-28 rounded-full pointer-events-auto flex flex-col items-center justify-center text-amber-50 font-black">
+      <span class="text-xl sm:text-2xl leading-none">אש!</span>
+      <span class="text-[10px] text-amber-100/85 mt-0.5">החזק לירי</span>
+    </button>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. UI REFERENCES & GAME STATE
+    // =========================================================================
+    const canvas = document.getElementById('game-canvas');
+    const arVideo = document.getElementById('ar-video');
+    const hitmarkerEl = document.getElementById('hitmarker');
+    const scoreValEl = document.getElementById('score-val');
+    const killsValEl = document.getElementById('kills-val');
+    const waveValEl = document.getElementById('wave-val');
+    const heatBarEl = document.getElementById('heat-bar');
+    const heatStatusEl = document.getElementById('heat-status');
+    const arBtn = document.getElementById('ar-btn');
+    const arDot = document.getElementById('ar-dot');
+    const muteBtn = document.getElementById('mute-btn');
+    const restartBtn = document.getElementById('restart-btn');
+    const joystickBase = document.getElementById('joystick-base');
+    const joystickKnob = document.getElementById('joystick-knob');
+    const fireBtn = document.getElementById('fire-btn');
+    const toastEl = document.getElementById('toast');
+    const toastTextEl = document.getElementById('toast-text');
+
+    const state = {
+      score: 0,
+      kills: 0,
+      wave: 1,
+      killsInWave: 0,
+      heat: 0,
+      overheated: false,
+      firing: false,
+      fireCooldown: 0,
+      muted: false,
+      arActive: false,
+      arStream: null,
+      // Camera & turret look angles (clamped to sky bounds)
+      yaw: 0,
+      pitch: 0.24,
+      // Multi-touch pointer tracking
+      joyPointerId: null,
+      joyX: 0,
+      joyY: 0,
+      firePointerId: null,
+      spawnTimer: 0.6
+    };
+
+    let toastTimer = null;
+    function showToast(msg, ms = 2200) {
+      toastTextEl.textContent = msg;
+      toastEl.classList.remove('opacity-0', '-translate-y-2');
+      toastEl.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastEl.classList.remove('opacity-100', 'translate-y-0');
+        toastEl.classList.add('opacity-0', '-translate-y-2');
+      }, ms);
+    }
+
+    // =========================================================================
+    // 2. SYNTHETIC WEB AUDIO API (UNLOCKED SAFELY ON FIRST TAP)
+    // =========================================================================
+    let audioCtx = null;
+    let noiseBuffer = null;
+
+    function unlockAudio() {
+      try {
+        if (!audioCtx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          audioCtx = new AudioCtx();
+          // Pre-build short white noise buffer for explosions & gun thump
+          noiseBuffer = audioCtx.createBuffer(1, audioCtx.sampleRate * 0.4, audioCtx.sampleRate);
+          const data = noiseBuffer.getChannelData(0);
+          for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        startAmbience();
+      } catch (e) {
+        // Ignore audio errors on restricted devices
+      }
+    }
+
+    let engine = null, engineLevel = 0, step = 0;
+    function startAmbience() {
+      if (engine || !audioCtx) return;
+      const osc = audioCtx.createOscillator(), filter = audioCtx.createBiquadFilter(), gain = audioCtx.createGain();
+      osc.type = 'sawtooth'; filter.type = 'lowpass'; filter.frequency.value = 320; gain.gain.value = 0;
+      osc.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination); osc.start();
+      engine = { osc, gain };
+      // original march-like score
+      const notes = [147,147,175,147,196,175,165,131];
+      setInterval(() => {
+        if (state.muted || audioCtx.state !== 'running') return;
+        const now = audioCtx.currentTime, o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.type = 'triangle'; o.frequency.value = notes[step % 8] * (step % 32 > 23 ? 1.5 : 1);
+        g.gain.setValueAtTime(step % 4 === 0 ? 0.13 : 0.07, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+        o.connect(g); g.connect(audioCtx.destination); o.start(now); o.stop(now + 0.34); step++;
+      }, 340);
+    }
+
+    function playCannonSound() {
+      if (state.muted || !audioCtx || audioCtx.state !== 'running') return;
+      const now = audioCtx.currentTime;
+      // Low punchy oscillator
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(145, now);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+      gain.gain.setValueAtTime(0.28, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+
+      // Sharp crack noise
+      if (noiseBuffer) {
+        const src = audioCtx.createBufferSource();
+        src.buffer = noiseBuffer;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(1400, now);
+        const nGain = audioCtx.createGain();
+        nGain.gain.setValueAtTime(0.2, now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        src.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(audioCtx.destination);
+        src.start(now);
+        src.stop(now + 0.12);
+      }
+    }
+
+    function playExplosionSound(volume = 0.28) {
+      if (state.muted || !audioCtx || audioCtx.state !== 'running' || !noiseBuffer) return;
+      const now = audioCtx.currentTime;
+      const src = audioCtx.createBufferSource();
+      src.buffer = noiseBuffer;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(650, now);
+      filter.frequency.exponentialRampToValueAtTime(120, now + 0.35);
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(volume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start(now);
+      src.stop(now + 0.39);
+    }
+
+    // =========================================================================
+    // 3. THREE.JS SCENE SETUP (OPTIMIZED FOR 60 FPS ON MOBILE)
+    // =========================================================================
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: true, // Transparent so AR video shows through cleanly
+      powerPreference: 'high-performance'
+    });
+    // Cap pixel ratio to 1.5 for smooth mobile FPS
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = false; // Disable heavy real-time shadows
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 260);
+    camera.position.set(0, 2.2, 0);
+
+    // Simple lightweight lighting
+    const hemiLight = new THREE.HemisphereLight(0xfff5dc, 0x3b4d3e, 1.0);
+    scene.add(hemiLight);
+    const dirLight = new THREE.DirectionalLight(0xfff1d6, 0.9);
+    dirLight.position.set(18, 30, 12);
+    scene.add(dirLight);
+
+    // Scenic WW2 Cloudy Sky Group (hidden when AR camera is active)
+    const skyGroup = new THREE.Group();
+    scene.add(skyGroup);
+
+    const cloudMat = new THREE.MeshLambertMaterial({ color: 0xe8edf0, transparent: true, opacity: 0.72 });
+    const cloudGeo = new THREE.SphereGeometry(1, 7, 5);
+    for (let i = 0; i < 18; i++) {
+      const cluster = new THREE.Group();
+      const angle = (Math.random() - 0.5) * Math.PI * 1.4;
+      const dist = 85 + Math.random() * 55;
+      const height = 18 + Math.random() * 38;
+      cluster.position.set(Math.sin(angle) * dist, height, -Math.cos(angle) * dist);
+      for (let j = 0; j < 3; j++) {
+        const puff = new THREE.Mesh(cloudGeo, cloudMat);
+        puff.scale.set(6 + Math.random() * 6, 2.5 + Math.random() * 2, 4 + Math.random() * 4);
+        puff.position.set((j - 1) * 5.5, (Math.random() - 0.5) * 1.8, (Math.random() - 0.5) * 2.5);
+        cluster.add(puff);
+      }
+      skyGroup.add(cluster);
+    }
+
+    // Subtle distant horizon ring (hidden in AR)
+    const groundGeo = new THREE.CircleGeometry(180, 24);
+    const groundMat = new THREE.MeshLambertMaterial({ color: 0x3e4d3a });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -4;
+    skyGroup.add(ground);
+
+    // =========================================================================
+    // 4. PROCEDURAL LOW-POLY FLAK-88 STYLE AA GUN (ATTACHED TO CAMERA RIG)
+    // =========================================================================
+    const turretRig = new THREE.Group();
+    camera.add(turretRig);
+    scene.add(camera);
+
+    const metalDark = new THREE.MeshLambertMaterial({ color: 0x383e36 });
+    const oliveMat = new THREE.MeshLambertMaterial({ color: 0x525c48 });
+    const gunBarrelMat = new THREE.MeshLambertMaterial({ color: 0x2f332e });
+
+    // Gun carriage positioned in the lower foreground
+    const gunGroup = new THREE.Group();
+    gunGroup.position.set(0, -1.05, -2.1);
+    turretRig.add(gunGroup);
+
+    // Armor shield plates
+    const shieldLeft = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.72, 0.08), oliveMat);
+    shieldLeft.position.set(-0.62, -0.1, 0.45);
+    shieldLeft.rotation.y = 0.12;
+    gunGroup.add(shieldLeft);
+
+    const shieldRight = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.72, 0.08), oliveMat);
+    shieldRight.position.set(0.62, -0.1, 0.45);
+    shieldRight.rotation.y = -0.12;
+    gunGroup.add(shieldRight);
+
+    // Recoil cradle & main Flak-88 barrel
+    const barrelPivot = new THREE.Group();
+    barrelPivot.position.set(0, 0.05, 0.4);
+    gunGroup.add(barrelPivot);
+
+    const breech = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.28, 0.9), metalDark);
+    breech.position.set(0, 0, 0.2);
+    barrelPivot.add(breech);
+
+    const recuperator = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.4, 8), oliveMat);
+    recuperator.rotation.x = Math.PI / 2;
+    recuperator.position.set(0, 0.2, -0.35);
+    barrelPivot.add(recuperator);
+
+    const barrelTube = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.085, 2.7, 10), gunBarrelMat);
+    barrelTube.rotation.x = Math.PI / 2;
+    barrelTube.position.set(0, 0, -1.35);
+    barrelPivot.add(barrelTube);
+
+    const muzzleTip = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.25, 10), metalDark);
+    muzzleTip.rotation.x = Math.PI / 2;
+    muzzleTip.position.set(0, 0, -2.7);
+    barrelPivot.add(muzzleTip);
+
+    // Lightweight muzzle flash sprite
+    const muzzleFlash = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.38, 0),
+      new THREE.MeshBasicMaterial({ color: 0xffd266, transparent: true, opacity: 0.92 })
+    );
+    muzzleFlash.position.set(0, 0, -2.95);
+    muzzleFlash.visible = false;
+    barrelPivot.add(muzzleFlash);
+
+    let barrelRecoil = 0;
+    let muzzleFlashTimer = 0;
+
+    // =========================================================================
+    // 5. ENEMY WW2 PLANES (Bf-109 / Spitfire LOW-POLY)
+    // =========================================================================
+    const planes = [];
+    const planeFuselageMat = new THREE.MeshLambertMaterial({ color: 0x4b5748 });
+    const planeWingMat = new THREE.MeshLambertMaterial({ color: 0x5d6b56 });
+    const planeNoseMat = new THREE.MeshLambertMaterial({ color: 0xb88b28 });
+    const canopyMat = new THREE.MeshLambertMaterial({ color: 0x8fb8cc });
+    const propMat = new THREE.MeshBasicMaterial({ color: 0x1e1e1e });
+    const markerMat = new THREE.MeshBasicMaterial({ color: 0xc93b2b });
+
+    function camo(a,b){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle=a;g.fillRect(0,0,128,128);g.fillStyle=b;
+      for(let i=0;i<16;i++){g.beginPath();g.ellipse(Math.random()*128,Math.random()*128,8+Math.random()*22,6+Math.random()*12,Math.random()*3,0,7);g.fill();}
+      const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return new THREE.MeshStandardMaterial({map:t,roughness:0.65,metalness:0.35});}
+    const skins=[camo('#5b6348','#3b4232'),camo('#77807a','#4f5a58'),camo('#6e6248','#454a34')];
+    function surface(points,depth,mat){const sh=new THREE.Shape(points.map(p=>new THREE.Vector2(p[0],p[1])));
+      const geo=new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:true,bevelSize:0.06,bevelThickness:0.05,bevelSegments:2});
+      const pos=geo.attributes.uv;for(let i=0;i<pos.count;i++)pos.setXY(i,pos.getX(i)*0.22,pos.getY(i)*0.22);geo.rotateX(Math.PI/2);return new THREE.Mesh(geo,mat);}
+    function createPlaneMesh(bomber) {
+      const g=new THREE.Group(),skin=skins[Math.floor(Math.random()*3)];
+      const body=new THREE.LatheGeometry([[0.04,-3.4],[0.2,-2.8],[0.45,-1.4],[0.66,0.4],[0.68,1.8],[0.55,2.9],[0.4,3.2]].map(p=>new THREE.Vector2(p[0],p[1])),16);
+      body.rotateX(Math.PI/2);g.add(new THREE.Mesh(body,skin));
+      const wing=surface([[-5,0.3],[-4.6,0.9],[-0.6,1.8],[0.6,1.8],[4.6,0.9],[5,0.3],[4.4,0],[0.6,-0.3],[-0.6,-0.3],[-4.4,0]],0.12,skin);wing.position.set(0,-0.1,0.2);g.add(wing);
+      const tail=surface([[-1.9,0],[-0.2,0.8],[0.2,0.8],[1.9,0],[0.2,-0.2],[-0.2,-0.2]],0.08,skin);tail.position.set(0,0.1,-2.9);g.add(tail);
+      const fin=surface([[-0.6,0],[0.3,0],[-0.3,1.4],[-0.7,1.3]],0.08,skin);fin.rotation.set(0,0,0);fin.geometry.rotateX(-Math.PI/2);fin.geometry.rotateY(-Math.PI/2);fin.position.set(0,0.2,-2.7);g.add(fin);
+      const canopy=new THREE.Mesh(new THREE.SphereGeometry(0.45,12,8),canopyMat);canopy.scale.set(0.9,0.8,1.9);canopy.position.set(0,0.55,0.3);g.add(canopy);
+      const spinner=new THREE.Mesh(new THREE.ConeGeometry(0.4,0.8,12),planeNoseMat);spinner.rotation.x=Math.PI/2;spinner.position.z=3.55;g.add(spinner);
+      const prop=new THREE.Group();prop.position.set(0,0,3.45);
+      for(let i=0;i<3;i++){const bl=new THREE.Mesh(new THREE.BoxGeometry(0.16,1.5,0.04),propMat);bl.geometry.translate(0,0.75,0);bl.rotation.z=i*2.094;prop.add(bl);}
+      prop.add(new THREE.Mesh(new THREE.CircleGeometry(1.5,24),new THREE.MeshBasicMaterial({color:0x222222,transparent:true,opacity:0.18,side:THREE.DoubleSide})));
+      g.add(prop);
+      if(bomber){for(const x of[-2.2,2.2]){const e=new THREE.Mesh(new THREE.CylinderGeometry(0.38,0.3,1.8,12),skin);e.rotation.x=Math.PI/2;e.position.set(x,-0.1,0.9);g.add(e);}g.scale.setScalar(1.35);}
+      return { group: g, propeller: prop };
+    }
+
+    function spawnPlane() {
+      const roll = Math.random();
+      const kind = roll < 0.25 ? 'bomber' : (roll < 0.5 && state.wave > 1) || roll < 0.38 ? 'dive' : 'fighter';
+      const { group, propeller } = createPlaneMesh(kind === 'bomber');
+      const fromLeft = Math.random() > 0.5;
+      const dist = 52 + Math.random() * 28;
+      const height = 14 + Math.random() * 22;
+      const startX = fromLeft ? -72 : 72;
+      const speed = 13 + Math.random() * 7 + state.wave * 1.4;
+
+      group.position.set(startX, height, -dist);
+      scene.add(group);
+      const vel = new THREE.Vector3(fromLeft ? speed : -speed, 0, (Math.random() - 0.5) * 2.5);
+      if (kind === 'bomber') vel.multiplyScalar(0.65);
+      if (kind === 'dive') { group.position.set((Math.random() - 0.5) * 70, 40, -110); vel.set(-group.position.x * 0.12, -1, speed); }
+
+      planes.push({
+        kind, t: 0, bank: 0,
+        group,
+        propeller,
+        vel,
+        baseY: height,
+        phase: Math.random() * Math.PI * 2,
+        alive: true,
+        hp: state.wave >= 3 ? 2 : 1,
+        hitRadius: 5.6, // Generous hitbox so mobile shooting feels great
+        dyingTimer: 0,
+        smokeTimer: 0
+      });
+    }
+
+    // =========================================================================
+    // 6. LIGHTWEIGHT TRACERS & POOLED/SIMPLE FLAK BURST PARTICLES
+    // =========================================================================
+    const tracers = [];
+    const particles = [];
+
+    const tracerGeo = new THREE.BoxGeometry(0.18, 0.18, 2.4);
+    const tracerMat = new THREE.MeshBasicMaterial({ color: 0xffe484 });
+    const smokeGeo = new THREE.DodecahedronGeometry(1, 0);
+    const fireGeo = new THREE.OctahedronGeometry(0.85, 0);
+
+    const boomTex = new THREE.TextureLoader().load('data:image/webp;base64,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');
+    function spawnFlakBurst(pos, isHit) {
+      const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: boomTex, transparent: true, depthWrite: false }));
+      flash.position.copy(pos); flash.scale.setScalar(isHit ? 8 : 4); scene.add(flash);
+      particles.push({ mesh: flash, vel: new THREE.Vector3(), life: 0.45, maxLife: 0.45, grow: isHit ? 16 : 8 });
+      const count = isHit ? 10 : 5;
+      for (let i = 0; i < count; i++) {
+        const isFire = isHit && i < 4;
+        const mat = new THREE.MeshBasicMaterial({
+          color: isFire ? (Math.random() > 0.5 ? 0xff7b29 : 0xffd046) : 0x222526,
+          transparent: true,
+          opacity: isFire ? 0.95 : 0.78
+        });
+        const mesh = new THREE.Mesh(isFire ? fireGeo : smokeGeo, mat);
+        mesh.position.copy(pos);
+        const s = isFire ? 0.9 : 1.1;
+        mesh.scale.set(s, s, s);
+        scene.add(mesh);
+
+        const maxLife = isFire ? 0.35 : 0.75 + Math.random() * 0.35;
+        particles.push({
+          mesh,
+          vel: new THREE.Vector3(
+            (Math.random() - 0.5) * (isHit ? 10 : 5),
+            (Math.random() - 0.3) * (isHit ? 8 : 4),
+            (Math.random() - 0.5) * (isHit ? 10 : 5)
+          ),
+          life: maxLife,
+          maxLife,
+          grow: isFire ? 5.5 : 3.2
+        });
+      }
+    }
+
+    function spawnSmokeTrail(pos) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x2d2d2d, transparent: true, opacity: 0.65 });
+      const mesh = new THREE.Mesh(smokeGeo, mat);
+      mesh.position.copy(pos);
+      mesh.scale.set(0.85, 0.85, 0.85);
+      scene.add(mesh);
+      particles.push({
+        mesh,
+        vel: new THREE.Vector3((Math.random() - 0.5) * 1.5, 1.5, (Math.random() - 0.5) * 1.5),
+        life: 0.6,
+        maxLife: 0.6,
+        grow: 2.2
+      });
+    }
+
+    function triggerHitmarker() {
+      hitmarkerEl.classList.add('active');
+      setTimeout(() => hitmarkerEl.classList.remove('active'), 110);
+    }
+
+    function fireGun() {
+      if (state.fireCooldown > 0 || state.overheated) return;
+      state.fireCooldown = 0.14;
+      state.heat = Math.min(100, state.heat + 6.5);
+      if (state.heat >= 100) {
+        state.overheated = true;
+        showToast('הקנה התחמם! מתקרר...', 1800);
+      }
+
+      // Recoil & muzzle flash
+      barrelRecoil = 0.32;
+      muzzleFlash.visible = true;
+      muzzleFlash.rotation.z = Math.random() * Math.PI;
+      muzzleFlashTimer = 0.055;
+      playCannonSound();
+
+      // Launch glowing tracer along camera look direction
+      const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
+      const startPos = camera.position.clone().addScaledVector(dir, 3.2);
+      startPos.y -= 0.45;
+
+      const mesh = new THREE.Mesh(tracerGeo, tracerMat);
+      mesh.position.copy(startPos);
+      mesh.lookAt(startPos.clone().add(dir));
+      scene.add(mesh);
+
+      tracers.push({
+        mesh,
+        vel: dir.multiplyScalar(155),
+        life: 0.52 // detonates into a flak burst at target altitude
+      });
+    }
+
+    // =========================================================================
+    // 7. RELIABLE MULTI-TOUCH POINTER EVENTS (JOYSTICK + FIRE SIMULTANEOUSLY)
+    // =========================================================================
+    function updateJoystickVisual(dx, dy) {
+      joystickKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    }
+
+    function handleJoystickMove(clientX, clientY) {
+      const rect = joystickBase.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      const maxR = rect.width * 0.42;
+
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+
+      state.joyX = dx / maxR;
+      state.joyY = dy / maxR;
+      updateJoystickVisual(dx, dy);
+    }
+
+    joystickBase.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      unlockAudio();
+      if (state.joyPointerId !== null) return;
+      state.joyPointerId = e.pointerId;
+      joystickBase.setPointerCapture(e.pointerId);
+      joystickKnob.classList.add('dragging');
+      handleJoystickMove(e.clientX, e.clientY);
+    });
+
+    joystickBase.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== state.joyPointerId) return;
+      e.preventDefault();
+      handleJoystickMove(e.clientX, e.clientY);
+    });
+
+    function releaseJoystick(e) {
+      if (e.pointerId !== state.joyPointerId) return;
+      state.joyPointerId = null;
+      state.joyX = 0;
+      state.joyY = 0;
+      joystickKnob.classList.remove('dragging');
+      updateJoystickVisual(0, 0);
+    }
+    joystickBase.addEventListener('pointerup', releaseJoystick);
+    joystickBase.addEventListener('pointercancel', releaseJoystick);
+
+    // Big Right-Thumb Fire Button (independent pointerId)
+    fireBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      unlockAudio();
+      state.firePointerId = e.pointerId;
+      fireBtn.setPointerCapture(e.pointerId);
+      state.firing = true;
+      fireBtn.classList.add('firing');
+    });
+
+    function releaseFire(e) {
+      if (e.pointerId !== state.firePointerId) return;
+      state.firePointerId = null;
+      state.firing = false;
+      fireBtn.classList.remove('firing');
+    }
+    fireBtn.addEventListener('pointerup', releaseFire);
+    fireBtn.addEventListener('pointercancel', releaseFire);
+
+    // Optional Spacebar support on desktop
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        unlockAudio();
+        state.firing = true;
+        fireBtn.classList.add('firing');
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') {
+        state.firing = false;
+        fireBtn.classList.remove('firing');
+      }
+    });
+
+    // Mute toggle
+    muteBtn.addEventListener('click', () => {
+      unlockAudio();
+      state.muted = !state.muted;
+      muteBtn.textContent = state.muted ? '🔇' : '🔊';
+      showToast(state.muted ? 'שמע מושתק' : 'שמע פעיל', 1200);
+    });
+
+    // Restart button
+    restartBtn.addEventListener('click', () => {
+      unlockAudio();
+      planes.forEach((p) => scene.remove(p.group));
+      planes.length = 0;
+      tracers.forEach((t) => scene.remove(t.mesh));
+      tracers.length = 0;
+      particles.forEach((pt) => {
+        scene.remove(pt.mesh);
+        pt.mesh.material.dispose();
+      });
+      particles.length = 0;
+
+      state.score = 0;
+      state.kills = 0;
+      state.wave = 1;
+      state.killsInWave = 0;
+      state.heat = 0;
+      state.overheated = false;
+      state.yaw = 0;
+      state.pitch = 0.24;
+      state.spawnTimer = 0.4;
+      updateHUD();
+      showToast('המשחק אותחל — בהצלחה!', 1600);
+    });
+
+    // Safe Optional AR Camera Toggle
+    arBtn.addEventListener('click', async () => {
+      unlockAudio();
+      if (state.arActive) {
+        if (state.arStream) {
+          state.arStream.getTracks().forEach((t) => t.stop());
+          state.arStream = null;
+        }
+        arVideo.srcObject = null;
+        arVideo.style.display = 'none';
+        skyGroup.visible = true;
+        state.arActive = false;
+        arDot.classList.replace('bg-emerald-400', 'bg-stone-400');
+        showToast('חזרת לרקע שמיים', 1800);
+        return;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('מצלמה (AR) לא זמינה — נשארים ברקע שמיים', 2600);
+        return;
+      }
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+        state.arStream = stream;
+        arVideo.srcObject = stream;
+        arVideo.style.display = 'block';
+        skyGroup.visible = false;
+        state.arActive = true;
+        arDot.classList.replace('bg-stone-400', 'bg-emerald-400');
+        showToast('מצב מצלמה / AR פעיל!', 2000);
+      } catch (err) {
+        showToast('אין הרשאת מצלמה — נשארים ברקע שמיים', 2600);
+      }
+    });
+
+    // Responsive Resize
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // =========================================================================
+    // 8. HUD UPDATE & MAIN 60 FPS GAME LOOP
+    // =========================================================================
+    function updateHUD() {
+      scoreValEl.textContent = state.score;
+      killsValEl.textContent = state.kills;
+      waveValEl.textContent = state.wave;
+      heatBarEl.style.width = `${state.heat}%`;
+
+      if (state.overheated) {
+        heatStatusEl.textContent = 'התחממות!';
+        heatStatusEl.className = 'text-[10px] font-bold text-red-400 overheated';
+      } else if (state.heat > 70) {
+        heatStatusEl.textContent = 'חם מאוד';
+        heatStatusEl.className = 'text-[10px] font-bold text-amber-300';
+      } else {
+        heatStatusEl.textContent = 'תקין';
+        heatStatusEl.className = 'text-[10px] font-bold text-emerald-300';
+      }
+    }
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // Apply smooth virtual joystick rotation clamped to sky bounds
+      if (state.joyX !== 0 || state.joyY !== 0) {
+        const turnSpeed = 1.6;
+        state.yaw = Math.max(-0.95, Math.min(0.95, state.yaw - state.joyX * turnSpeed * dt));
+        state.pitch = Math.max(0.02, Math.min(0.88, state.pitch - state.joyY * turnSpeed * dt));
+      }
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = state.yaw;
+      camera.rotation.x = state.pitch;
+
+      // Barrel recoil & muzzle flash decay
+      barrelRecoil = Math.max(0, barrelRecoil - dt * 2.8);
+      barrelPivot.position.z = 0.4 + barrelRecoil;
+      if (muzzleFlashTimer > 0) {
+        muzzleFlashTimer -= dt;
+        if (muzzleFlashTimer <= 0) muzzleFlash.visible = false;
+      }
+
+      // Firing & barrel cooling
+      if (state.fireCooldown > 0) state.fireCooldown -= dt;
+      if (state.firing && !state.overheated) {
+        fireGun();
+      } else {
+        const coolRate = state.overheated ? 34 : 26;
+        state.heat = Math.max(0, state.heat - coolRate * dt);
+        if (state.overheated && state.heat <= 15) state.overheated = false;
+      }
+
+      // Spawn planes
+      state.spawnTimer -= dt;
+      const maxPlanes = Math.min(2 + state.wave, 6);
+      if (state.spawnTimer <= 0 && planes.length < maxPlanes) {
+        spawnPlane();
+        state.spawnTimer = Math.max(1.0, 2.5 - state.wave * 0.2);
+      }
+
+      // Update planes
+      if (engine) { engine.gain.gain.value = state.muted ? 0 : 0.012 + engineLevel * 0.09; engine.osc.frequency.value = 55 + engineLevel * 45; }
+      engineLevel = 0;
+      for (let i = planes.length - 1; i >= 0; i--) {
+        const p = planes[i];
+        p.propeller.rotation.z += dt * 42;
+
+        if (p.alive) {
+          p.phase += dt * 1.4;
+          p.t += dt;
+          const oldX = p.vel.x, oldZ = p.vel.z;
+          if (p.kind === 'fighter') {
+            p.vel.z = Math.sin(p.phase * 0.7) * 9;
+            p.vel.y = Math.cos(p.phase) * 3.5;
+          } else if (p.kind === 'dive') {
+            // dive toward the gun, then pull up and climb away
+            const pulling = p.group.position.z > -42 || p.group.position.y < 11;
+            const want = pulling ? 13 : -13;
+            p.vel.y += (want - p.vel.y) * Math.min(1, dt * 1.6);
+          }
+          p.group.position.addScaledVector(p.vel, dt);
+          const turn = Math.atan2(p.vel.x, p.vel.z) - Math.atan2(oldX, oldZ);
+          const bank = THREE.MathUtils.clamp(-(turn / Math.max(dt, 0.001)) * 1.2, -0.9, 0.9);
+          p.bank += (bank - p.bank) * Math.min(1, dt * 3);
+          p.group.lookAt(p.group.position.clone().add(p.vel));
+          p.group.rotateZ(p.bank);
+          engineLevel = Math.max(engineLevel, 1 - p.group.position.length() / 130);
+
+          if (Math.abs(p.group.position.x) > 90 || p.group.position.z > 35 || p.group.position.y > 70) {
+            scene.remove(p.group);
+            planes.splice(i, 1);
+          }
+        } else {
+          p.dyingTimer += dt;
+          p.vel.y -= 16 * dt;
+          p.group.position.addScaledVector(p.vel, dt);
+          p.group.rotation.x += dt * 2.0;
+          p.group.rotation.z += dt * 5.0;
+          p.smokeTimer -= dt;
+          if (p.smokeTimer <= 0) {
+            spawnSmokeTrail(p.group.position);
+            p.smokeTimer = 0.08;
+          }
+          if (p.group.position.y < -10 || p.dyingTimer > 2.8) {
+            spawnFlakBurst(p.group.position, true);
+            scene.remove(p.group);
+            planes.splice(i, 1);
+          }
+        }
+      }
+
+      // Update tracers & collision checks
+      for (let i = tracers.length - 1; i >= 0; i--) {
+        const t = tracers[i];
+        t.mesh.position.addScaledVector(t.vel, dt);
+        t.life -= dt;
+
+        let hit = false;
+        for (let j = planes.length - 1; j >= 0; j--) {
+          const p = planes[j];
+          if (!p.alive) continue;
+          if (t.mesh.position.distanceTo(p.group.position) < p.hitRadius) {
+            hit = true;
+            p.hp -= 1;
+            triggerHitmarker();
+            spawnFlakBurst(t.mesh.position, true);
+            if (p.hp <= 0) {
+              p.alive = false;
+              state.kills += 1;
+              state.killsInWave += 1;
+              state.score += 100 * state.wave;
+              playExplosionSound(0.3);
+              if (state.killsInWave >= 4) {
+                state.wave += 1;
+                state.killsInWave = 0;
+                showToast(`גל ${state.wave} מגיע!`, 2000);
+              }
+            } else {
+              playExplosionSound(0.18);
+            }
+            break;
+          }
+        }
+
+        if (hit || t.life <= 0) {
+          if (!hit) {
+            spawnFlakBurst(t.mesh.position, false);
+            playExplosionSound(0.08);
+          }
+          scene.remove(t.mesh);
+          tracers.splice(i, 1);
+        }
+      }
+
+      // Update particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.life -= dt;
+        pt.mesh.position.addScaledVector(pt.vel, dt);
+        pt.mesh.scale.addScalar(pt.grow * dt);
+        pt.mesh.material.opacity = Math.max(0, (pt.life / pt.maxLife) * 0.85);
+        if (pt.life <= 0) {
+          scene.remove(pt.mesh);
+          pt.mesh.material.dispose();
+          particles.splice(i, 1);
+        }
+      }
+
+      updateHUD();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = () => {
+      updateHUD();
+      spawnPlane();
+      showToast('כוון עם הג׳ויסטיק ולחץ אש!', 2400);
+      animate();
+    };
+  </script>
+</body>
+</html>
