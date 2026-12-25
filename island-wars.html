@@ -6,14 +6,16 @@
 <title>ISLAND WARS – ULTIMATE</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;padding:0;background:#0b2a44;color:#fff;font-family:Rubik,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;user-select:none;-webkit-user-select:none;overflow-x:hidden}
-#wrap{max-width:980px;margin:0 auto;padding:6px}
-header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 2px}
+html,body{margin:0;padding:0;height:100%;background:#0b2a44;color:#fff;font-family:Rubik,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;user-select:none;-webkit-user-select:none;overflow:hidden}
+body{height:100vh;height:100dvh}
+#wrap{max-width:1180px;margin:0 auto;padding:6px;height:100vh;height:100dvh;display:flex;flex-direction:column}
+header{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 2px}
 h1{font-size:20px;margin:0;letter-spacing:.5px;text-shadow:0 2px 6px #0008}
 #ver{font-size:12px;opacity:.85}
 #mute{background:#ffffff22;color:#fff;border:1px solid #ffffff55;border-radius:10px;padding:7px 12px;font-size:16px}
-#stage{position:relative;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px #000a;background:#79b8dd}
-canvas{display:block;width:100%;height:auto;touch-action:none}
+#stage{position:relative;flex:1 1 auto;min-height:0;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px #000a;background:linear-gradient(#79b8dd,#1d7fb8 70%,#0e5a8a);display:flex;align-items:center;justify-content:center}
+#screen{position:relative;flex:none}
+canvas{display:block;width:100%;height:100%;touch-action:none}
 #hud{position:absolute;top:0;left:0;right:0;display:none;justify-content:space-between;align-items:flex-start;padding:8px;pointer-events:none;direction:ltr}
 .hpbox{background:#0009;border:1px solid #fff6;border-radius:12px;padding:5px 9px;min-width:31%}
 .hpbox .nm{font-size:13px;font-weight:800;text-align:center}
@@ -22,18 +24,18 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
 .hpnum{font-size:12px;text-align:center;font-weight:700}
 #windbox{background:#0009;border:1px solid #fff6;border-radius:12px;padding:6px 10px;text-align:center;font-weight:800;font-size:14px;direction:rtl}
 #turnmsg{position:absolute;top:64px;left:0;right:0;text-align:center;font-size:21px;font-weight:900;text-shadow:0 2px 8px #000,0 0 22px #0009;pointer-events:none}
-#menu{position:absolute;inset:0;overflow-y:auto;background:linear-gradient(#06263fcc,#06263f99 40%,#06263fd9);padding:14px 12px 20px;text-align:center}
+#menu{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;background:linear-gradient(#06263fe6,#06263fb3 40%,#06263fe8);padding:14px 12px calc(20px + env(safe-area-inset-bottom));text-align:center;z-index:5}
 #menu h2{margin:2px 0 2px;font-size:30px;text-shadow:0 3px 10px #000}
 #menu .sub{opacity:.92;font-size:14px;margin-bottom:10px}
 .sec{font-weight:900;font-size:16px;margin:12px 0 7px;text-shadow:0 2px 6px #000}
-#chars{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-.char{width:104px;background:#ffffff1c;border:3px solid transparent;border-radius:16px;padding:6px 4px;cursor:pointer}
+#chars{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;max-width:820px;margin:0 auto}
+.char{min-width:0;background:#ffffff1c;border:3px solid transparent;border-radius:16px;padding:6px 4px;cursor:pointer}
 .char img{width:62px;height:130px;object-fit:cover;border-radius:12px;display:block;margin:0 auto}
 .char .cn{font-weight:900;font-size:14px;margin-top:4px}
 .char .cd{font-size:11px;line-height:1.35;opacity:.95;min-height:44px}
 .char.sel{border-color:#ffd93b;background:#ffd93b33;box-shadow:0 0 18px #ffd93b88}
-#maps{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-.map{width:118px;background:#ffffff1c;border:3px solid transparent;border-radius:14px;padding:5px;cursor:pointer}
+#maps{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;max-width:820px;margin:0 auto}
+.map{min-width:0;background:#ffffff1c;border:3px solid transparent;border-radius:14px;padding:5px;cursor:pointer}
 .map img{width:100%;height:56px;object-fit:cover;border-radius:9px;display:block}
 .map .mn{font-weight:800;font-size:13px;margin-top:3px}
 .map .md{font-size:11px;opacity:.9}
@@ -43,7 +45,8 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
 #diff button.sel{border-color:#ffd93b;background:#ffd93b33}
 #start{margin-top:16px;background:linear-gradient(#ffb02e,#f06423);color:#fff;border:none;border-radius:16px;padding:15px 46px;font-size:21px;font-weight:900;box-shadow:0 6px 20px #0009;cursor:pointer}
 #start:active{transform:scale(.97)}
-#controls{display:none;background:#0e3556;border-radius:16px;margin-top:8px;padding:9px}
+#controls{display:none;flex:none;max-height:48dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#0e3556;border-radius:16px;margin-top:8px;padding:9px}
+#rotate{display:none;text-align:center;font-size:13px;font-weight:800;background:#ffd93b2e;border:1px solid #ffd93b88;border-radius:10px;padding:6px;margin-bottom:8px}
 .sliders{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .sliders label{font-size:13px;font-weight:800;display:grid;grid-template-columns:52px 1fr 38px;align-items:center;gap:6px}
 .sliders input{width:100%;height:34px;accent-color:#ff8a2a;direction:ltr}
@@ -65,23 +68,25 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
 #over h2{font-size:40px;margin:0 0 6px;text-shadow:0 4px 14px #000}
 #over p{font-size:17px;margin:4px 0 18px}
 #again{background:linear-gradient(#ffb02e,#f06423);color:#fff;border:none;border-radius:16px;padding:14px 40px;font-size:19px;font-weight:900;cursor:pointer}
-@media (max-width:560px){.char{width:31%}.char img{width:52px;height:109px}.map{width:31%}h1{font-size:16px}#turnmsg{font-size:17px;top:58px}}
+@media (max-width:560px){#chars{grid-template-columns:repeat(3,1fr)}#maps{grid-template-columns:repeat(3,1fr)}.char img{width:54px;height:96px}.char .cd{min-height:0;font-size:10.5px}.char .cn{font-size:12.5px}.map img{height:48px}h1{font-size:16px}#menu h2{font-size:27px}.sec{margin:10px 0 6px}#turnmsg{font-size:17px;top:58px}.hpbox .nm{font-size:11px}#windbox{font-size:12px;padding:5px 7px}}
+@media (orientation:portrait){#rotate{display:block}}
+@media (max-height:520px){#wrap{padding:2px}header{display:none}#rotate{display:none!important}.wep{min-width:64px;padding:5px 8px;font-size:12px}#controls{margin-top:4px;max-height:52dvh}h1{font-size:15px}#ver{font-size:10px}#menu{padding:8px 10px 14px}#menu h2{font-size:24px}#menu .sub{margin-bottom:4px;font-size:12.5px}.sec{margin:7px 0 5px;font-size:14px}.char img{height:70px;width:44px}.char .cd{min-height:0;font-size:10px}.map img{height:38px}#start{margin-top:10px;padding:11px 38px;font-size:18px}#controls{padding:6px 9px}.sliders input{height:26px}.btnrow button{min-height:44px}#hint{display:none}#weapons{padding:5px 2px 2px}}
 </style>
 </head>
 <body>
 <div id="wrap">
 <header>
-<div><h1>🏝️ ISLAND WARS – ULTIMATE</h1><div id="ver">ISLAND WARS · גרסה 1 · דו־ממד תלת־ממדי</div></div>
+<div><h1>🏝️ ISLAND WARS – ULTIMATE</h1><div id="ver">ISLAND WARS · גרסה 2 · מסך מלא</div></div>
 <button id="mute" aria-label="צליל">🔊</button>
 </header>
 <div id="stage">
-<canvas id="cv" width="960" height="540"></canvas>
+<div id="screen"><canvas id="cv" width="960" height="540"></canvas>
 <div id="hud">
 <div class="hpbox"><div class="nm" id="nm0"></div><div class="hpbar"><div class="hpfill" id="hp0"></div></div><div class="hpnum" id="hpn0"></div></div>
 <div id="windbox">🌬️ רוח <span id="windv"></span></div>
 <div class="hpbox"><div class="nm" id="nm1"></div><div class="hpbar"><div class="hpfill" id="hp1"></div></div><div class="hpnum" id="hpn1"></div></div>
 </div>
-<div id="turnmsg"></div>
+<div id="turnmsg"></div></div>
 <div id="menu">
 <h2>🏝️ ISLAND WARS</h2>
 <div class="sub">קרב ארטילריה על איים צפים: כוון, חשב את הרוח, והעף את היריב למים!</div>
@@ -97,6 +102,7 @@ canvas{display:block;width:100%;height:auto;touch-action:none}
 <div id="over"><h2 id="overtitle"></h2><p id="oversub"></p><button id="again">🔄 קרב חדש</button></div>
 </div>
 <div id="controls">
+<div id="rotate">📱 אפשר לשחק גם לאורך, אבל לרוחב רואים את הקרב גדול יותר</div>
 <div class="sliders">
 <label>🎯 זווית<input id="ang" type="range" min="5" max="85" value="45"><b id="angv">45°</b></label>
 <label>💥 עוצמה<input id="pow" type="range" min="10" max="100" value="62"><b id="powv">62</b></label>
@@ -680,6 +686,14 @@ function loop(t){
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+// ---------- responsive fit: canvas keeps 16:9, menu fills the stage ----------
+function fitScreen(){const st=$('stage'),sc=$('screen');if(!st||!sc)return;const r=st.getBoundingClientRect();if(r.width<10||r.height<10)return;const k=Math.min(r.width/960,r.height/540);sc.style.width=Math.floor(960*k)+'px';sc.style.height=Math.floor(540*k)+'px';}
+window.addEventListener('resize',fitScreen);
+window.addEventListener('orientationchange',()=>setTimeout(fitScreen,60));
+if(window.ResizeObserver)new ResizeObserver(fitScreen).observe($('stage'));
+$('start').addEventListener('click',()=>requestAnimationFrame(fitScreen));
+$('again').addEventListener('click',()=>requestAnimationFrame(fitScreen));
+fitScreen();
 // test hooks (headless simulation)
 window.__IW={startGame,update,fire,explodeAt,useAbility,tryJump,tryMove,carve,groundY,get G(){return G;},setSel(c,m,d){selChar=c;selMap=m;selDiff=d;},CHARS,MAPS,WEAPONS};
 </script>
