@@ -34,7 +34,7 @@ button:active{transform:scale(.97)}
 </head>
 <body>
 <div id="app"></div>
-<header><h1>🌍 Dominion</h1><div class="ver">Dominion · משחק מלא V1 · כיבוש עולמי</div></header>
+<header><h1>🌍 Dominion</h1><div class="ver">Dominion · משחק מלא V2 · 3 מפות</div></header>
 <div id="hud"><span id="hudMoney"></span><span id="hudOil"></span><span id="hudTurn"></span><span id="hudControl"></span></div>
 <div id="panel"></div>
 <script>
@@ -60,40 +60,88 @@ const CONT_BONUS={'צפון אמריקה':25,'דרום אמריקה':20,'איר�
 const OIL_COUNTRIES={SAU:5,IRQ:4,IRN:4,ARE:4,QAT:4,KWT:4,LBY:3,DZA:3,NGA:3,VEN:4,RUS:4,USA:3,NOR:3,KAZ:3,OMN:2,AGO:2,CAN:2,MEX:2,IDN:2};
 const TERRAIN={AFG:1.2,NPL:1.2,CHE:1.15,AUT:1.15,PER:1.15,CHL:1.15,TUR:1.1,IRN:1.1,PAK:1.1,ETH:1.1,KEN:1.1,MNG:1.1,SAU:1.1,DZA:1.1,LBY:1.1,EGY:1.05,ISR:1.1};
 const EXTRA_LINKS=[['ISL','GBR'],['ISL','NOR'],['MDG','MOZ'],['MDG','ZAF'],['JPN','KOR'],['JPN','CHN'],['JPN','RUS'],['PHL','IDN'],['PHL','MYS'],['PHL','CHN'],['NZL','AUS'],['MEX','COL'],['CAN','RUS'],['GBR','NOR'],['ESP','DZA'],['ITA','TUN'],['GRC','EGY'],['IND','IDN'],['AUS','IDN'],['BRA','NGA'],['ARG','ZAF'],['USA','JPN'],['CHN','PHL']];
-const BY_ID={};for(const c of COUNTRIES)BY_ID[c.id]=c;
-const NEIGHBORS={};
-for(const c of COUNTRIES)NEIGHBORS[c.id]=new Set(c.nb.filter(id=>BY_ID[id]));
-for(const [a,b] of EXTRA_LINKS){if(BY_ID[a]&&BY_ID[b]){NEIGHBORS[a].add(b);NEIGHBORS[b].add(a);}}
-for(const c of COUNTRIES)for(const id of [...NEIGHBORS[c.id]])NEIGHBORS[id].add(c.id);
-const META={};
-for(const c of COUNTRIES){
- const pts=c.rings.flat(),lons=pts.map(p=>p[0]),lats=pts.map(p=>p[1]);
- const area=(Math.max(...lons)-Math.min(...lons))*(Math.max(...lats)-Math.min(...lats));
- let cont='אסיה';for(const k in CONTINENTS)if(CONTINENTS[k].includes(c.id))cont=k;
- META[c.id]={cont:cont,value:Math.max(2,Math.min(10,Math.round(2+Math.sqrt(area)/3.2))),oil:OIL_COUNTRIES[c.id]||0,terrain:TERRAIN[c.id]||1,small:area<25};
+const FULL_BY_ID={};for(const c of COUNTRIES)FULL_BY_ID[c.id]=c;
+// ===== MAPS: detailed 90 / regular ~55 / fast ~35 (merged regions cover the whole globe) =====
+const MAP_DEFS={
+ fast:{name:'מפה מהירה',desc:'35 מדינות ואזורים · משחק קצר',pace:1.8,startMoney:280,startOil:60,armyBonus:7,groups:[
+  ['ISR'],['EGY'],['JOR'],['SYR'],['LBN'],['TUR'],['IRQ','KWT','עיראק וכווית'],['SAU'],['YEM','OMN','ARE','QAT','דרום ערב והמפרץ'],['IRN'],
+  ['USA'],['CAN'],['MEX'],['BRA'],['ARG','CHL','ארגנטינה וצ׳ילה'],['PER','COL','VEN','צפון דרום אמריקה'],
+  ['GBR','IRL','ISL','האיים הבריטיים'],['FRA','ESP','PRT','ITA','מערב אירופה'],['DEU','POL','NLD','BEL','CHE','AUT','CZE','מרכז אירופה'],['UKR','ROU','BGR','HUN','SRB','HRV','GRC','מזרח אירופה והבלקן'],['SWE','NOR','FIN','DNK','סקנדינביה'],['RUS'],
+  ['DZA','LBY','TUN','MAR','צפון אפריקה'],['SDN','ETH','SOM','צפון־מזרח אפריקה'],['KEN','TZA','MOZ','MDG','מזרח אפריקה'],['NGA','MLI','NER','TCD','מערב אפריקה והסאהל'],['ZAF','AGO','COD','דרום אפריקה'],
+  ['CHN'],['IND','BGD','NPL','LKA','הודו והסביבה'],['PAK','AFG','פקיסטן ואפגניסטן'],['KAZ','UZB','TKM','MNG','מרכז אסיה'],['JPN','KOR','PRK','יפן וקוריאה'],['THA','VNM','MMR','MYS','PHL','דרום־מזרח אסיה'],['IDN'],
+  ['AUS','NZL','PNG','אוקיאניה']]},
+ regular:{name:'מפה רגילה',desc:'55 מדינות · מומלצת',pace:1.45,startMoney:220,startOil:48,armyBonus:5,groups:[
+  ['ISR'],['EGY'],['JOR'],['SYR'],['LBN'],['TUR'],['IRQ'],['SAU'],['IRN'],['YEM','OMN','דרום ערב'],['ARE','QAT','KWT','מדינות המפרץ'],
+  ['USA'],['CAN'],['MEX'],['BRA'],['ARG'],['CHL'],['PER'],['COL','VEN','קולומביה וונצואלה'],
+  ['GBR','IRL','בריטניה ואירלנד'],['FRA'],['ESP','PRT','ספרד ופורטוגל'],['ITA'],['DEU'],['POL'],['UKR'],['RUS'],['GRC','BGR','SRB','HRV','ROU','HUN','הבלקן'],['SWE','NOR','FIN','DNK','ISL','סקנדינביה'],['NLD','BEL','CHE','AUT','CZE','מערב ומרכז אירופה'],
+  ['DZA'],['LBY'],['TUN','MAR','מרוקו ותוניסיה'],['SDN'],['ETH'],['KEN','TZA','SOM','MOZ','מזרח אפריקה'],['NGA'],['ZAF'],['AGO','COD','אנגולה וקונגו'],['MLI','NER','TCD','הסאהל'],['MDG'],
+  ['CHN'],['IND'],['PAK'],['AFG','UZB','TKM','מרכז אסיה'],['KAZ'],['MNG'],['JPN'],['KOR','PRK','קוריאה'],['THA','VNM','MMR','MYS','דרום־מזרח אסיה'],['IDN'],['PHL'],['BGD','NPL','LKA','בנגלדש והסביבה'],
+  ['AUS'],['NZL','PNG','ניו זילנד ופפואה']]},
+ detailed:{name:'מפה מפורטת',desc:'90 מדינות · משחק ארוך',pace:1,startMoney:150,startOil:35,armyBonus:0,groups:null}
+};
+let currentMap='regular';
+let ACTIVE=[],BY_ID={},NEIGHBORS={},META={},CONTINENTS_ACTIVE={};
+function continentOf(id){for(const k in CONTINENTS)if(CONTINENTS[k].includes(id))return k;return 'אסיה';}
+function buildMap(mapId){
+ currentMap=MAP_DEFS[mapId]?mapId:'regular';
+ const def=MAP_DEFS[currentMap];
+ const groups=def.groups||COUNTRIES.map(c=>[c.id]);
+ const memberToTerr={};
+ ACTIVE=groups.map(g=>{
+  const name=(g.length>1&&typeof g[g.length-1]==='string'&&!FULL_BY_ID[g[g.length-1]])?g[g.length-1]:null;
+  const members=name?g.slice(0,-1):g.slice();
+  const main=FULL_BY_ID[members[0]];
+  const terr={id:main.id,name:name||main.name,members:members,
+   c:[members.reduce((a,id)=>a+FULL_BY_ID[id].c[0],0)/members.length,members.reduce((a,id)=>a+FULL_BY_ID[id].c[1],0)/members.length],
+   rings:members.flatMap(id=>FULL_BY_ID[id].rings)};
+  if(members.length===1)terr.c=main.c.slice();
+  for(const id of members)memberToTerr[id]=terr.id;
+  return terr;
+ });
+ BY_ID={};for(const c of ACTIVE)BY_ID[c.id]=c;
+ NEIGHBORS={};for(const c of ACTIVE)NEIGHBORS[c.id]=new Set();
+ for(const c of COUNTRIES){
+  const from=memberToTerr[c.id];
+  for(const nb of c.nb){const to=memberToTerr[nb];if(to&&to!==from){NEIGHBORS[from].add(to);NEIGHBORS[to].add(from);}}
+ }
+ for(const [a,b] of EXTRA_LINKS){const x=memberToTerr[a],y=memberToTerr[b];if(x&&y&&x!==y){NEIGHBORS[x].add(y);NEIGHBORS[y].add(x);}}
+ META={};CONTINENTS_ACTIVE={};
+ for(const c of ACTIVE){
+  const pts=c.rings.flat(),lons=pts.map(p=>p[0]),lats=pts.map(p=>p[1]);
+  const area=(Math.max(...lons)-Math.min(...lons))*(Math.max(...lats)-Math.min(...lats));
+  const cont=continentOf(c.id);
+  const oil=c.members.reduce((a,id)=>a+(OIL_COUNTRIES[id]||0),0);
+  const terrain=Math.max(...c.members.map(id=>TERRAIN[id]||1));
+  META[c.id]={cont:cont,value:Math.max(2,Math.min(16,Math.round(2+Math.sqrt(area)/3.2)+(c.members.length-1)*2)),oil:oil,terrain:terrain,small:area<25&&c.members.length===1};
+  (CONTINENTS_ACTIVE[cont]=CONTINENTS_ACTIVE[cont]||[]).push(c.id);
+ }
+ return ACTIVE;
 }
+buildMap(currentMap);
 function emptyUnits(){return {inf:0,tank:0,at:0,jet:0,aa:0};}
 function totalUnits(u){return UNIT_TYPES.reduce((s,t)=>s+(u[t]||0),0);}
 function cloneUnits(u){const o=emptyUnits();for(const t of UNIT_TYPES)o[t]=u[t]||0;return o;}
 function rngNext(g){g.seed=(g.seed*1664525+1013904223)>>>0;return g.seed/4294967296;}
 function hashStr(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return h;}
 function startArmy(cid,strong){
- const small=META[cid].small;
- return {inf:strong?(small?14:10):(small?12:9),tank:2,at:2,jet:1,aa:1};
+ const small=META[cid].small,bonus=MAP_DEFS[currentMap].armyBonus;
+ return {inf:(strong?(small?14:10):(small?12:9))+bonus,tank:2+(bonus?1:0),at:2,jet:1,aa:1};
 }
 function neutralArmy(cid){
  const v=META[cid].value,h=hashStr(cid);
  return {inf:3+v+(h%3),tank:v>=5?1:0,at:h%4===0?1:0,jet:0,aa:h%5===0?1:0};
 }
-function createGame(playerCid,seed){
- const g={turn:1,seed:(seed||1234567)>>>0,started:true,over:null,
+function createGame(playerCid,seed,mapId){
+ if(mapId&&mapId!==currentMap)buildMap(mapId);
+ const def=MAP_DEFS[currentMap];
+ const g={turn:1,map:currentMap,seed:(seed||1234567)>>>0,started:true,over:null,
   players:[
-   {id:0,name:'אתה',color:'#1677ff',ai:null,money:150,oil:35},
-   {id:1,name:'התוקפני',color:'#e23b3b',ai:'aggressive',money:150,oil:35},
-   {id:2,name:'הכלכלי',color:'#f59e0b',ai:'economic',money:170,oil:35},
-   {id:3,name:'המחושב',color:'#8b5cf6',ai:'cautious',money:150,oil:35}
+   {id:0,name:'אתה',color:'#1677ff',ai:null,money:def.startMoney,oil:def.startOil},
+   {id:1,name:'התוקפני',color:'#e23b3b',ai:'aggressive',money:def.startMoney,oil:def.startOil},
+   {id:2,name:'הכלכלי',color:'#f59e0b',ai:'economic',money:def.startMoney+20,oil:def.startOil},
+   {id:3,name:'המחושב',color:'#8b5cf6',ai:'cautious',money:def.startMoney,oil:def.startOil}
   ],owner:{},units:{},stats:{conquered:0,battles:0,lost:0},log:[]};
- for(const c of COUNTRIES){g.owner[c.id]=-1;g.units[c.id]=neutralArmy(c.id);}
+ for(const c of ACTIVE){g.owner[c.id]=-1;g.units[c.id]=neutralArmy(c.id);}
  g.owner[playerCid]=0;g.units[playerCid]=startArmy(playerCid,true);
  const pools=[['USA','BRA','CAN','MEX'],['RUS','CHN','IND','KAZ'],['DEU','FRA','GBR','ESP'],['ZAF','NGA','EGY','ETH'],['AUS','JPN','IDN','CHN']];
  const usedCont=new Set([META[playerCid].cont]);let pi=1;
@@ -108,17 +156,18 @@ function createGame(playerCid,seed){
  while(pi<=3){const cand=fallback.find(id=>id!==playerCid&&g.owner[id]===-1);if(!cand)break;g.owner[cand]=pi;g.units[cand]=startArmy(cand,false);pi++;}
  return g;
 }
-function ownedCountries(g,pid){return COUNTRIES.filter(c=>g.owner[c.id]===pid).map(c=>c.id);}
-function controlPct(g,pid){return Math.round(ownedCountries(g,pid).length/COUNTRIES.length*100);}
+function ownedCountries(g,pid){return ACTIVE.filter(c=>g.owner[c.id]===pid).map(c=>c.id);}
+function controlPct(g,pid){return Math.round(ownedCountries(g,pid).length/ACTIVE.length*100);}
 function incomeOf(g,pid){
+ const pace=MAP_DEFS[g.map||currentMap].pace;
  let money=30,oil=2;const mine=ownedCountries(g,pid);
  for(const id of mine){money+=META[id].value*2;oil+=META[id].oil;}
  const bonuses=[];
- for(const cont in CONTINENTS){
-  const list=CONTINENTS[cont].filter(id=>BY_ID[id]);
+ for(const cont in CONTINENTS_ACTIVE){
+  const list=CONTINENTS_ACTIVE[cont].filter(id=>BY_ID[id]);
   if(list.length&&list.every(id=>g.owner[id]===pid)){money+=CONT_BONUS[cont];bonuses.push(cont);}
  }
- return {money:money,oil:oil,bonuses:bonuses};
+ return {money:Math.round(money*pace),oil:Math.round(oil*Math.min(1.5,pace)),bonuses:bonuses};
 }
 function grantIncome(g,pid){const inc=incomeOf(g,pid);g.players[pid].money+=inc.money;g.players[pid].oil+=inc.oil;return inc;}
 function buyUnit(g,pid,cid,type,n){
@@ -207,7 +256,7 @@ function checkEnd(g){
  if(g.over)return g.over;
  const mine=ownedCountries(g,0).length;
  if(mine===0)g.over='lose';
- else if(mine/COUNTRIES.length>=.7)g.over='win';
+ else if(mine/ACTIVE.length>=.7)g.over='win';
  return g.over;
 }
 function isBorder(g,pid,cid){for(const id of NEIGHBORS[cid])if(g.owner[id]!==pid)return true;return false;}
@@ -339,7 +388,7 @@ function llToVec(lon,lat,r){const phi=(lon+180)*Math.PI/180,theta=(90-lat)*Math.
 for(const c of COUNTRIES){for(const ring of c.rings){const pts=ring.map(pt=>llToVec(pt[0],pt[1],1.003));const geo=new THREE.BufferGeometry().setFromPoints(pts);globe.add(new THREE.LineLoop(geo,new THREE.LineBasicMaterial({color:0x2a1f08,transparent:true,opacity:.85})));}}
 const dotCanvas=document.createElement('canvas');dotCanvas.width=dotCanvas.height=64;const dctx=dotCanvas.getContext('2d');dctx.beginPath();dctx.arc(32,32,20,0,7);dctx.fillStyle='rgba(255,255,255,.95)';dctx.fill();dctx.lineWidth=7;dctx.strokeStyle='#1677ff';dctx.stroke();
 const dotTex=new THREE.CanvasTexture(dotCanvas);const smallMarkers=[];
-for(const c of COUNTRIES){const lons=c.rings.flat().map(pt=>pt[0]),lats=c.rings.flat().map(pt=>pt[1]);if(Math.max(...lons)-Math.min(...lons)<4.5&&Math.max(...lats)-Math.min(...lats)<5){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:dotTex,transparent:true}));sp.position.copy(llToVec(c.c[0],c.c[1],1.02));sp.scale.set(.045,.045,1);sp.renderOrder=5;globe.add(sp);smallMarkers.push(sp);}}
+for(const c of COUNTRIES){const lons=c.rings.flat().map(pt=>pt[0]),lats=c.rings.flat().map(pt=>pt[1]);if(Math.max(...lons)-Math.min(...lons)<4.5&&Math.max(...lats)-Math.min(...lats)<5){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:dotTex,transparent:true}));sp.position.copy(llToVec(c.c[0],c.c[1],1.02));sp.scale.set(.045,.045,1);sp.renderOrder=5;sp.userData.cid=c.id;globe.add(sp);smallMarkers.push(sp);}}
 const starGeo=new THREE.BufferGeometry();const pos=[];
 for(let i=0;i<700;i++){const r=20+Math.random()*20,th=Math.random()*Math.PI*2,ph=Math.acos(2*Math.random()-1);pos.push(r*Math.sin(ph)*Math.cos(th),r*Math.cos(ph),r*Math.sin(ph)*Math.sin(th));}
 starGeo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
@@ -383,7 +432,7 @@ addEventListener('mousemove',e=>{if(!dragging)return;const dx=e.clientX-lastX,dy
 addEventListener('mouseup',e=>{if(dragging&&moved<8)pick(e.clientX,e.clientY);dragging=false;});
 el.addEventListener('wheel',e=>{targetZ=Math.max(1.28,Math.min(5.2,targetZ+e.deltaY*.002));});
 function pointInRing(lon,lat,ring){let inside=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const xi=ring[i][0],yi=ring[i][1],xj=ring[j][0],yj=ring[j][1];if(((yi>lat)!==(yj>lat))&&(lon<(xj-xi)*(lat-yi)/(yj-yi)+xi))inside=!inside;}return inside;}
-function countryAt(lon,lat){return COUNTRIES.find(c=>c.rings.some(r=>pointInRing(lon,lat,r)));}
+function countryAt(lon,lat){return ACTIVE.find(c=>c.rings.some(r=>pointInRing(lon,lat,r)));}
 function pick(px,py){
  if(busy)return;
  const mouse=new THREE.Vector2(px/innerWidth*2-1,-(py/innerHeight)*2+1);
@@ -392,21 +441,53 @@ function pick(px,py){
  const lon=hit.uv.x*360-180,lat=hit.uv.y*180-90;
  let c=countryAt(lon,lat);
  if(!c&&lon>35.2&&lon<35.75&&lat>30.85&&lat<31.95)c=BY_ID['ISR'];
- if(!c){let best=null,bd=1e9;for(const x of COUNTRIES){const d=Math.hypot(x.c[0]-lon,x.c[1]-lat);if(d<bd){bd=d;best=x;}}if(best&&bd<4)c=best;}
+ if(!c){let best=null,bd=1e9;for(const x of ACTIVE){const d=Math.hypot(x.c[0]-lon,x.c[1]-lat);if(d<bd){bd=d;best=x;}}if(best&&bd<4)c=best;}
  if(c)selectCountry(c,true);
 }
-// צלילים
-let audioCtx=null;
-function beep(freq,dur,type,vol){
- try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
- const o=audioCtx.createOscillator(),gn=audioCtx.createGain();
- o.type=type||'sine';o.frequency.value=freq;gn.gain.value=vol||.06;
- o.connect(gn);gn.connect(audioCtx.destination);o.start();
- gn.gain.exponentialRampToValueAtTime(.0001,audioCtx.currentTime+(dur||.15));o.stop(audioCtx.currentTime+(dur||.15));}catch(e){}
+// צלילים חזקים וברורים, מתעוררים אחרי מגע ראשון
+let audioCtx=null,masterGain=null,soundMuted=false;
+try{soundMuted=localStorage.getItem('dominion-muted')==='1';}catch(e){}
+function unlockAudio(){
+ try{
+  audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+  if(!masterGain){masterGain=audioCtx.createGain();masterGain.gain.value=soundMuted?0:.9;masterGain.connect(audioCtx.destination);}
+  if(audioCtx.state==='suspended')audioCtx.resume();
+ }catch(e){}
 }
-function soundWin(){beep(523,.15);setTimeout(()=>beep(659,.15),120);setTimeout(()=>beep(784,.25),240);}
-function soundLose(){beep(220,.25,'sawtooth',.05);setTimeout(()=>beep(160,.35,'sawtooth',.05),180);}
-function soundClick(){beep(700,.05,'square',.03);}
+addEventListener('pointerdown',unlockAudio,{passive:true});
+addEventListener('touchstart',unlockAudio,{passive:true});
+addEventListener('click',unlockAudio);
+function setMuted(m){soundMuted=m;try{localStorage.setItem('dominion-muted',m?'1':'0');}catch(e){}if(masterGain)masterGain.gain.value=m?0:.9;}
+function beep(freq,dur,type,vol,delay){
+ if(soundMuted)return;
+ try{unlockAudio();if(!audioCtx||!masterGain)return;
+  const t0=audioCtx.currentTime+(delay||0);
+  const o=audioCtx.createOscillator(),gn=audioCtx.createGain();
+  o.type=type||'sine';o.frequency.setValueAtTime(freq,t0);
+  gn.gain.setValueAtTime(vol||.18,t0);
+  gn.gain.exponentialRampToValueAtTime(.0001,t0+(dur||.15));
+  o.connect(gn);gn.connect(masterGain);o.start(t0);o.stop(t0+(dur||.15)+.02);}catch(e){}
+}
+function noiseBurst(dur,vol,delay){
+ if(soundMuted)return;
+ try{unlockAudio();if(!audioCtx||!masterGain)return;
+  const t0=audioCtx.currentTime+(delay||0);
+  const len=Math.max(1,Math.floor(audioCtx.sampleRate*dur));
+  const buf=audioCtx.createBuffer(1,len,audioCtx.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+  const src=audioCtx.createBufferSource();src.buffer=buf;
+  const f=audioCtx.createBiquadFilter();f.type='lowpass';f.frequency.value=900;
+  const gn=audioCtx.createGain();gn.gain.setValueAtTime(vol,t0);
+  gn.gain.exponentialRampToValueAtTime(.0001,t0+dur);
+  src.connect(f);f.connect(gn);gn.connect(masterGain);src.start(t0);}catch(e){}
+}
+function soundClick(){beep(700,.06,'square',.08);}
+function soundBuy(){beep(880,.09,'triangle',.2);beep(1320,.12,'triangle',.2,.07);}
+function soundBattle(){noiseBurst(.45,.5);beep(120,.4,'sawtooth',.22);beep(90,.5,'sawtooth',.18,.12);}
+function soundConquer(){[523,659,784,1047].forEach((f,i)=>beep(f,.18,'triangle',.24,i*.11));}
+function soundEndTurn(){beep(440,.12,'triangle',.18);beep(660,.16,'triangle',.18,.1);}
+function soundWin(){[523,659,784,1047,1319].forEach((f,i)=>beep(f,.28,'triangle',.26,i*.14));}
+function soundLose(){[392,330,262,196].forEach((f,i)=>beep(f,.3,'sawtooth',.14,i*.16));}
 // חץ התקפה
 let arrow=null,arrowT=0;
 function showArrow(fromId,toId,color){
@@ -425,9 +506,20 @@ function estimateText(cid){
  const lo=Math.max(1,Math.round(n*.7)),hi=Math.round(n*1.3)+1;
  return 'צבא מוערך: '+lo+'–'+hi+' יחידות (חלק מוסתר)';
 }
-function saveGame(){try{if(G)localStorage.setItem('dominion-save-v1',JSON.stringify(G));}catch(e){}}
-function loadSave(){try{const s=localStorage.getItem('dominion-save-v1');return s?JSON.parse(s):null;}catch(e){return null;}}
-function clearSave(){try{localStorage.removeItem('dominion-save-v1');}catch(e){}}
+function saveKey(mapId){return 'dominion-save-v2-'+(mapId||currentMap);}
+function saveGame(){try{if(G)localStorage.setItem(saveKey(G.map||currentMap),JSON.stringify(G));}catch(e){}}
+function loadSave(mapId){
+ try{
+  const s=localStorage.getItem(saveKey(mapId));
+  if(s)return JSON.parse(s);
+  if((mapId||currentMap)==='detailed'){
+   const legacy=localStorage.getItem('dominion-save-v1');
+   if(legacy){const g=JSON.parse(legacy);g.map='detailed';return g;}
+  }
+ }catch(e){}
+ return null;
+}
+function clearSave(mapId){try{localStorage.removeItem(saveKey(mapId));if((mapId||currentMap)==='detailed')localStorage.removeItem('dominion-save-v1');}catch(e){}}
 function refreshHUD(){
  if(!G){$('hud').style.display='none';return;}
  $('hud').style.display='flex';
@@ -447,10 +539,16 @@ function renderPanel(msg){
  if(msg){const m=document.createElement('div');m.className='msg';m.textContent=msg;panel.insertBefore(m,actions);}
  if(!G){
   title.textContent=selected?('מדינת פתיחה: '+selected.name):'בחר מדינת פתיחה';
-  info.textContent='סובב את כדור הארץ באצבע אחת ימינה־שמאלה ולמעלה־למטה, התקרב בצביטה בשתי אצבעות, ולחץ על מדינה. ישראל מומלצת להתחלה, אבל הבחירה חופשית. המטרה: לשלוט ב־70% מהעולם.';
-  if(selected)actions.appendChild(btn('▶ התחל כיבוש מ'+selected.name,'primary',()=>startGame(selected.id)));
-  const saved=loadSave();
-  if(saved&&!saved.over)actions.appendChild(btn('↩ המשך משחק שמור (תור '+saved.turn+')','',()=>{G=saved;selected=null;composer=null;renderPanel('המשחק נטען. בהצלחה בכיבוש!');}));
+   info.textContent='בחר מפה, סובב את כדור הארץ באצבע אחת, התקרב בצביטה, ולחץ על מדינה. ישראל מומלצת להתחלה. המטרה: לשלוט ב־70% מהעולם.';
+   const mapLabel=document.createElement('div');mapLabel.className='label';mapLabel.textContent='מפה:';actions.appendChild(mapLabel);
+   for(const mid of ['fast','regular','detailed']){
+    const d=MAP_DEFS[mid];
+    actions.appendChild(btn((mid===currentMap?'✓ ':'')+d.name+' · '+d.desc,mid===currentMap?'primary':'',()=>switchMap(mid)));
+   }
+   if(selected)actions.appendChild(btn('▶ התחל כיבוש מ'+selected.name,'primary',()=>startGame(selected.id)));
+   const saved=loadSave(currentMap);
+   if(saved&&!saved.over)actions.appendChild(btn('↩ המשך משחק שמור ב'+MAP_DEFS[currentMap].name+' (תור '+saved.turn+')','',()=>{G=saved;selected=null;composer=null;renderPanel('המשחק נטען. בהצלחה בכיבוש!');}));
+   actions.appendChild(btn(soundMuted?'🔇 צלילים כבויים':'🔊 צלילים דולקים','ghost',()=>{setMuted(!soundMuted);if(!soundMuted)soundBuy();renderPanel();}));
   if(selected)addNeighbors(actions,selected);
   return;
  }
@@ -458,6 +556,7 @@ function renderPanel(msg){
   title.textContent=G.over==='win'?'🏆 ניצחת! העולם שלך':'💀 הפסדת';
   info.textContent='תורות: '+G.turn+' · מדינות כבושות: '+G.stats.conquered+' · קרבות: '+G.stats.battles+' · יחידות שאיבדת: '+G.stats.lost+' · שליטה: '+controlPct(G,0)+'%';
   actions.appendChild(btn('🔄 משחק חדש','primary',newGame));
+   actions.appendChild(btn(soundMuted?'🔇 צלילים כבויים':'🔊 צלילים דולקים','ghost',()=>{setMuted(!soundMuted);if(!soundMuted)soundBuy();renderPanel();}));
   return;
  }
  if(composer){renderComposer(title,info,actions);return;}
@@ -466,7 +565,8 @@ function renderPanel(msg){
   const inc=incomeOf(G,0);
   info.textContent='הכנסה לתור: +'+inc.money+' כסף, +'+inc.oil+' נפט. לחץ על מדינה שלך כדי לקנות ולתקוף, או על מדינת אויב למידע.';
   actions.appendChild(btn('⏭ סיים תור','primary',doEndTurn));
-  actions.appendChild(btn('🔄 משחק חדש','ghost',newGame));
+  actions.appendChild(btn(soundMuted?'🔇':'🔊','ghost',()=>{setMuted(!soundMuted);if(!soundMuted)soundBuy();renderPanel();}));
+   actions.appendChild(btn('🔄 משחק חדש','ghost',newGame));
   return;
  }
  const cid=selected.id,owner=G.owner[cid],meta=META[cid];
@@ -480,7 +580,7 @@ function renderPanel(msg){
    const u=UNITS[t];
    actions.appendChild(btn(u.icon+' '+u.name+' · '+u.cost+'💰'+(u.oil?' '+u.oil+'🛢️':''),'',()=>{
     const r=buyUnit(G,0,cid,t,1);
-    if(r.ok){saveGame();renderPanel('נקנה '+u.name+' ב'+selected.name);}else renderPanel(r.msg);
+    if(r.ok){soundBuy();saveGame();renderPanel('נקנה '+u.name+' ב'+selected.name);}else renderPanel(r.msg);
    }));
   }
   const atkLabel=document.createElement('div');atkLabel.className='label';atkLabel.textContent='שכנים — תקוף או הזז:';actions.appendChild(atkLabel);
@@ -542,34 +642,42 @@ function doComposer(){
   renderPanel(r.ok?('הוזזו '+r.moved+' יחידות ל'+BY_ID[to].name):r.msg);
   return;
  }
- busy=true;showArrow(from,to,0xffd23f);beep(180,.3,'sawtooth',.05);
+ busy=true;showArrow(from,to,0xffd23f);soundBattle();
  setTimeout(()=>{
   const r=attackCountry(G,0,from,to,composer.sent);
   busy=false;composer=null;
   if(!r.ok){renderPanel(r.msg);return;}
   selected=BY_ID[to];saveGame();
-  if(r.win){soundWin();renderPanel('🏆 כבשת את '+BY_ID[to].name+'! כוח '+r.atkPow.toFixed(1)+' מול '+r.defPow.toFixed(1)+'. איבדת '+r.atkLost+' יחידות, האויב איבד '+r.defLost+'.');}
-  else{soundLose();selected=BY_ID[from];renderPanel('התקיפה נכשלה. כוח '+r.atkPow.toFixed(1)+' מול '+r.defPow.toFixed(1)+(r.terrain>1?' (בונוס שטח למגן)':'')+'. איבדת '+r.atkLost+', האויב איבד '+r.defLost+'.');}
+  if(r.win){if(G.over==='win')soundWin();else soundConquer();renderPanel('🏆 כבשת את '+BY_ID[to].name+'! כוח '+r.atkPow.toFixed(1)+' מול '+r.defPow.toFixed(1)+'. איבדת '+r.atkLost+' יחידות, האויב איבד '+r.defLost+'.');}
+  else{if(G.over==='lose')soundLose();else soundBattle();selected=BY_ID[from];renderPanel('התקיפה נכשלה. כוח '+r.atkPow.toFixed(1)+' מול '+r.defPow.toFixed(1)+(r.terrain>1?' (בונוס שטח למגן)':'')+'. איבדת '+r.atkLost+', האויב איבד '+r.defLost+'.');}
  },650);
 }
 function doEndTurn(){
  if(busy||!G||G.over)return;
+ soundEndTurn();
  busy=true;renderPanel('היריבים משחקים…');
  setTimeout(()=>{
   const log=endTurnCore(G);
   busy=false;composer=null;saveGame();
-  if(G.over){renderPanel();return;}
+  if(G.over){if(G.over==='win')soundWin();else soundLose();renderPanel();return;}
   renderPanel(log.length?log.join(' · '):'תור חדש. בהצלחה!');
  },500);
 }
+function switchMap(mid){
+ if(mid===currentMap)return;
+ buildMap(mid);G=null;composer=null;attackFrom=null;
+ selected=BY_ID['ISR']||ACTIVE[0];
+ const f=fitCountry(selected);targetLon=f.lon;targetLat=f.lat;targetZ=f.z;
+ renderPanel(MAP_DEFS[mid].name+': '+ACTIVE.length+' מדינות ואזורים. בחר מדינת פתיחה.');
+}
 function startGame(cid){
- G=createGame(cid,Date.now()%2147483647);
- selected=BY_ID[cid];composer=null;saveGame();soundWin();
- renderPanel('הכיבוש מתחיל מ'+BY_ID[cid].name+'! קנה יחידות ותקוף שכנים. מטרה: 70% מהעולם.');
+ G=createGame(cid,Date.now()%2147483647,currentMap);
+ selected=BY_ID[cid];composer=null;saveGame();soundConquer();
+ renderPanel('הכיבוש מתחיל מ'+BY_ID[cid].name+' ב'+MAP_DEFS[currentMap].name+'! קנה יחידות ותקוף שכנים. מטרה: 70% מהעולם.');
 }
 function newGame(){
  if(!confirm('להתחיל משחק חדש? המשחק הנוכחי יימחק.'))return;
- G=null;selected=null;composer=null;clearSave();targetZ=3.1;targetLon=35.2;targetLat=32.16;
+ const keepMap=G?(G.map||currentMap):currentMap;if(keepMap!==currentMap)buildMap(keepMap);G=null;selected=BY_ID['ISR']||null;composer=null;clearSave(keepMap);targetZ=3.1;targetLon=35.2;targetLat=32.16;
  renderPanel();
 }
 function selectCountry(c,zoom){
@@ -582,10 +690,11 @@ function animate(){
  centerLon+=normLon(targetLon-centerLon)*.10;centerLat+=(targetLat-centerLat)*.10;applyOrientation();
  camera.position.z+=(targetZ-camera.position.z)*.08;
  const markerOpacity=Math.max(0,Math.min(1,(camera.position.z-2.2)/.5));
- for(const sp of smallMarkers){sp.material.opacity=markerOpacity;sp.visible=markerOpacity>.02;}
+ for(const sp of smallMarkers){const on=!!BY_ID[sp.userData.cid];sp.material.opacity=on?markerOpacity:0;sp.visible=on&&markerOpacity>.02;}
  if(arrow&&Date.now()-arrowT>1600){globe.remove(arrow);arrow=null;}
  renderer.render(scene,camera);
 }
+selected=BY_ID['ISR']||null;
 animate();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
 renderPanel();
