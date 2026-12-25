@@ -11,6 +11,9 @@ body{height:100vh;height:100dvh}
 #wrap{margin:0;padding:0;height:100vh;height:100dvh;display:flex;flex-direction:column}
 #ver{font-size:12.5px;opacity:.9;font-weight:700;margin:2px 0 6px}
 #stage{position:relative;flex:1 1 auto;min-height:0;overflow:hidden;background:radial-gradient(120% 90% at 50% 0%,#2a6ea6,#0b2a44 75%);display:flex;align-items:center;justify-content:center}
+body.fake-land #stage{position:fixed;left:50%;top:50%;width:100dvh;height:100dvw;flex:none;transform:translate(-50%,-50%) rotate(90deg);transform-origin:center center;z-index:20}
+body.fake-land #rotateHint{display:none!important}
+#rotateBtnMenu{margin-top:12px;background:rgba(255,255,255,.16);color:#fff;border:1.5px solid rgba(255,255,255,.5);border-radius:999px;padding:9px 20px;font-size:14px;font-weight:800;cursor:pointer;font-family:inherit}
 #screen{position:absolute;inset:0}
 canvas{display:block;width:100%;height:100%;touch-action:none}
 #hud{position:absolute;top:0;left:0;right:0;display:none;justify-content:space-between;align-items:flex-start;padding:5px 6px;pointer-events:none;direction:ltr;z-index:3}
@@ -57,7 +60,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 #ability .cnt{position:absolute;bottom:-4px;left:-4px;background:#7b3ff2;border:1.5px solid #d9c2ff;color:#fff;border-radius:999px;font-size:10px;font-weight:900;padding:1px 6px;pointer-events:none}
 #mute{font-size:17px!important}
 #rotateHint{position:absolute;left:50%;transform:translateX(-50%);top:76px;background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:800;direction:rtl;white-space:nowrap;opacity:.9;pointer-events:none;display:none}
-@media (orientation:portrait){#rotateHint{display:block}}
+@media (orientation:portrait){body:not(.fake-land) #rotateHint{display:block}}
 #aimHint{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:4px 12px;font-size:11.5px;font-weight:800;direction:rtl;white-space:nowrap;opacity:.85;pointer-events:none;transition:opacity .6s}
 #weaponDrawer{position:absolute;top:52px;right:66px;width:min(292px,72%);max-height:calc(100% - 64px);overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:rgba(6,30,50,.9);border:1.5px solid rgba(255,255,255,.4);border-radius:16px;padding:9px;pointer-events:auto;direction:rtl;transform:translateX(24px);opacity:0;visibility:hidden;transition:transform .25s,opacity .25s,visibility .25s;box-shadow:0 10px 34px #000b;z-index:6}
 #weaponDrawer.open{transform:none;opacity:1;visibility:visible}
@@ -91,18 +94,19 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 <div id="movePad"><button id="mvL" aria-label="זוז שמאלה">◀</button><button id="mvR" aria-label="זוז ימינה">▶</button></div>
 <button id="jump" aria-label="קפיצה">⬆</button>
 <div id="sideStack">
+<button id="rotateBtn" aria-label="סובב מסך" title="סובב מסך">🔄</button>
 <button id="mute" aria-label="צליל">🔊</button>
 <button id="weaponBtn" aria-label="בחירת נשק"><img id="weaponBtnImg" alt=""><span class="ammo" id="weaponBtnAmmo"></span></button>
 <button id="ability" aria-label="יכולת מיוחדת">✨<span class="cnt" id="abilityCnt"></span></button>
 </div>
-<div id="aimHint">גרור מהדמות כדי לכוון, שחרר לירי 🎯</div>
-<div id="rotateHint">📱 סובב לרוחב למסך מלא</div>
+<div id="aimHint">משוך אחורה כמו רוגטקה, שחרר לירי 🏹</div>
+<div id="rotateHint">📱 סובב לרוחב, או לחץ 🔄 לסיבוב מסך</div>
 <div id="weaponDrawer"><div class="dtitle"><span>בחר נשק</span><button id="drawerClose" aria-label="סגור">✕</button></div><div id="weapons"></div></div>
 </div>
 </div>
 <div id="menu">
 <h2>🏝️ ISLAND WARS – ULTIMATE</h2>
-<div id="ver">ISLAND WARS · גרסה 5 · מסך מלא לרוחב</div>
+<div id="ver">ISLAND WARS · גרסה 6 · רוגטקה</div>
 <div class="sub">קרב ארטילריה על איים צפים: כוון, חשב את הרוח, והעף את היריב למים!</div>
 <div class="sec">בחר דמות</div>
 <div id="chars"></div>
@@ -111,7 +115,8 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 <div class="sec">רמת יריב</div>
 <div id="diff"><button data-d="0">קל</button><button data-d="1" class="sel">רגיל</button><button data-d="2">קשה</button></div>
 <button id="start">⚔️ התחל קרב</button>
-<div class="sub" style="margin-top:10px">הולכים עם החצים, גוררים מהדמות כדי לכוון, ומשחררים לירי 🎯</div>
+<div class="sub" style="margin-top:10px">הולכים עם החצים, מושכים אחורה כמו רוגטקה, ומשחררים לירי 🏹</div>
+<button id="rotateBtnMenu">🔄 סובב מסך לרוחב</button>
 </div>
 <div id="over"><h2 id="overtitle"></h2><p id="oversub"></p><button id="again">🔄 קרב חדש</button></div>
 </div>
@@ -703,6 +708,19 @@ function drawAim(){
     if(y>=groundY(x)||y>=WATER)break;
     if(i%2===0){ctx.beginPath();ctx.arc(x,y,3.4-i*0.05,0,7);ctx.fill();}
   }
+  // slingshot bands from the fighter to the pulled pouch
+  if(aiming&&aimPull){
+    const px2=f.x+aimPull.x,py2=(f.y-52)+aimPull.y;
+    ctx.lineCap='round';
+    ctx.strokeStyle='rgba(60,30,10,0.9)';ctx.lineWidth=7;
+    ctx.beginPath();ctx.moveTo(f.x-14,f.y-74);ctx.lineTo(px2,py2);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(f.x+14,f.y-74);ctx.lineTo(px2,py2);ctx.stroke();
+    ctx.strokeStyle=power>75?'#f03a2e':power>45?'#ffb02e':'#8a4b1f';ctx.lineWidth=4;
+    ctx.beginPath();ctx.moveTo(f.x-14,f.y-74);ctx.lineTo(px2,py2);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(f.x+14,f.y-74);ctx.lineTo(px2,py2);ctx.stroke();
+    ctx.fillStyle='#5b3312';ctx.beginPath();ctx.ellipse(px2,py2,13,9,Math.atan2(aimPull.y,aimPull.x),0,7);ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,0.65)';ctx.lineWidth=2;ctx.stroke();
+  }
   // aim arrow from weapon
   const ax=f.x+dir*34,ay=f.y-56-Math.sin(a)*22;
   ctx.strokeStyle='#ffd93b';ctx.lineWidth=4;ctx.lineCap='round';ctx.beginPath();
@@ -809,53 +827,80 @@ function loop(t){
 }
 requestAnimationFrame(loop);
 // ---------- responsive fit: canvas keeps 16:9, menu fills the stage ----------
+let fakeLand=false;
+function setFakeLand(on){
+  fakeLand=!!on;
+  document.body.classList.toggle('fake-land',fakeLand);
+  requestAnimationFrame(()=>{fitScreen();setTimeout(fitScreen,80);});
+}
 function fitScreen(){
   const st=$('stage');if(!st)return;
-  const r=st.getBoundingClientRect();if(r.width<10||r.height<10)return;
-  const cw=Math.round(r.width),ch=Math.round(r.height);
+  if(fakeLand&&window.innerWidth>window.innerHeight)setFakeLand(false);
+  const cw=Math.round(st.clientWidth),ch=Math.round(st.clientHeight);
+  if(cw<10||ch<10)return;
   if(cv.width!==cw)cv.width=cw;
   if(cv.height!==ch)cv.height=ch;
   const k=Math.min(cw/W,ch/H);
   view={scale:k,offX:(cw-W*k)/2,offY:(ch-H*k)/2,cw:cw,ch:ch};
 }
 window.addEventListener('resize',fitScreen);
-window.addEventListener('orientationchange',()=>setTimeout(fitScreen,60));
+window.addEventListener('orientationchange',()=>{fitScreen();setTimeout(fitScreen,60);setTimeout(fitScreen,250);setTimeout(fitScreen,600);});
+if(window.visualViewport)window.visualViewport.addEventListener('resize',fitScreen);
+try{if(screen.orientation&&screen.orientation.addEventListener)screen.orientation.addEventListener('change',()=>{fitScreen();setTimeout(fitScreen,120);});}catch(e){}
+$('rotateBtn').onclick=e=>{e.stopPropagation();audio();setFakeLand(!fakeLand);};
+$('rotateBtnMenu').onclick=()=>{audio();setFakeLand(!fakeLand);};
 if(window.ResizeObserver)new ResizeObserver(fitScreen).observe($('stage'));
 $('start').addEventListener('click',()=>requestAnimationFrame(fitScreen));
 $('again').addEventListener('click',()=>requestAnimationFrame(fitScreen));
 fitScreen();
-// drag from the fighter to aim like Worms; release fires
-let aiming=false,aimStart=null,aimDragged=false;
+// slingshot aiming: pull back from the fighter, release fires the opposite way
+let aiming=false,aimStart=null,aimPull=null,aimPrev=null;
+const SLING_MAX=250,SLING_MIN=30;
+function computeSling(pullX,pullY){
+  const len=Math.hypot(pullX,pullY);
+  const capped=Math.min(len,SLING_MAX);
+  const k=len>0?capped/len:0;
+  const lx=-pullX*k,ly=-pullY*k; // launch vector, opposite the pull
+  return {valid:len>=SLING_MIN,pullX:pullX*k,pullY:pullY*k,
+    dir:lx>=0?1:-1,
+    angle:Math.max(5,Math.min(85,Math.atan2(-ly,Math.abs(lx))*180/Math.PI)),
+    power:Math.max(0,Math.min(100,capped/SLING_MAX*100))};
+}
+function pointerToWorld(e){
+  const st=$('stage'),r=st.getBoundingClientRect();
+  let lx,ly;
+  if(fakeLand){
+    const dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+    lx=dy+st.clientWidth/2;ly=-dx+st.clientHeight/2;
+  }else{lx=e.clientX-r.left;ly=e.clientY-r.top;}
+  return {x:(lx-view.offX)/view.scale,y:(ly-view.offY)/view.scale};
+}
 function aimFromPointer(e){
-  if(!G||G.state!=='aim'||G.turn!==0||G.over)return;
-  const r=cv.getBoundingClientRect();
-  const px=((e.clientX-r.left)/r.width*view.cw-view.offX)/view.scale;
-  const py=((e.clientY-r.top)/r.height*view.ch-view.offY)/view.scale;
-  const f=G.fighters[0];
-  const dx=px-f.x,dy=(f.y-52)-py;
-  if(Math.abs(dx)>12)f.dir=dx>0?1:-1;
-  aimAngle=Math.max(5,Math.min(85,Math.atan2(dy,Math.abs(dx))*180/Math.PI));
-  aimPower=Math.max(10,Math.min(100,Math.hypot(dx,dy)/3.1));
+  if(!G||G.state!=='aim'||G.turn!==0||G.over||!aimStart)return;
+  const p=pointerToWorld(e);
+  const s2=computeSling(p.x-aimStart.x,p.y-aimStart.y);
+  aimPull={x:s2.pullX,y:s2.pullY};
+  if(s2.valid){G.fighters[0].dir=s2.dir;aimAngle=s2.angle;aimPower=Math.max(10,s2.power);}
 }
 cv.addEventListener('pointerdown',e=>{
   if(!G||G.state!=='aim'||G.turn!==0||G.over)return;
-  aiming=true;aimDragged=false;aimStart={x:e.clientX,y:e.clientY};
+  aiming=true;aimPull={x:0,y:0};aimStart=pointerToWorld(e);
+  aimPrev={angle:aimAngle,power:aimPower,dir:G.fighters[0].dir};
   try{cv.setPointerCapture(e.pointerId);}catch(err){}
-  audio();aimFromPointer(e);
+  audio();
 });
-cv.addEventListener('pointermove',e=>{
-  if(!aiming)return;
-  if(aimStart&&Math.hypot(e.clientX-aimStart.x,e.clientY-aimStart.y)>14)aimDragged=true;
-  aimFromPointer(e);
-});
-cv.addEventListener('pointerup',e=>{
-  const shouldFire=aiming&&aimDragged;
-  aiming=false;aimStart=null;aimDragged=false;
-  if(shouldFire)playerFire();
-});
-cv.addEventListener('pointercancel',()=>{aiming=false;aimStart=null;aimDragged=false;});
+cv.addEventListener('pointermove',e=>{if(aiming)aimFromPointer(e);});
+function endAim(fireIt){
+  const valid=aiming&&aimPull&&Math.hypot(aimPull.x,aimPull.y)>=SLING_MIN;
+  aiming=false;aimStart=null;aimPull=null;
+  if(fireIt&&valid){playerFire();}
+  else if(aimPrev){aimAngle=aimPrev.angle;aimPower=aimPrev.power;if(G)G.fighters[0].dir=aimPrev.dir;}
+  aimPrev=null;
+}
+cv.addEventListener('pointerup',()=>endAim(true));
+cv.addEventListener('pointercancel',()=>endAim(false));
 // test hooks (headless simulation)
-window.__IW={startGame,update,fire,playerFire,buildWeapons,syncUI,get aim(){return{angle:aimAngle,power:aimPower};},get view(){return view;},fitScreen,draw,explodeAt,useAbility,tryJump,tryMove,carve,groundY,get G(){return G;},setSel(c,m,d){selChar=c;selMap=m;selDiff=d;},CHARS,MAPS,WEAPONS};
+window.__IW={startGame,update,fire,playerFire,buildWeapons,syncUI,get aim(){return{angle:aimAngle,power:aimPower,pulling:aiming,pull:aimPull};},computeSling,pointerToWorld,setFakeLand,get fakeLand(){return fakeLand;},get view(){return view;},fitScreen,draw,explodeAt,useAbility,tryJump,tryMove,carve,groundY,get G(){return G;},setSel(c,m,d){selChar=c;selMap=m;selDiff=d;},CHARS,MAPS,WEAPONS};
 </script>
 </body>
 </html>
