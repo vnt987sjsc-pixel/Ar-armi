@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#10130c">
-<title>BATTLE COMMAND · גרסה V23</title>
+<title>BATTLE COMMAND · גרסה V24</title>
 <style>
 :root{color-scheme:dark;--bg:#10130c;--panel:#1b2013;--line:#46522c;--ink:#f0e7c8;--dim:#b3ab8c;--acc:#ff8a2a;--me:#4fc3ff;--foe:#ff5148;--ok:#9fd35a}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
@@ -28,13 +28,13 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 #hand{display:flex;gap:7px;padding:5px 8px 8px;background:var(--panel);border-top:2px solid var(--line);align-items:stretch}
 #nextCard{width:52px;flex:none;opacity:.78;display:flex;flex-direction:column;align-items:center;justify-content:center;border:1px dashed var(--line);border-radius:12px;font-size:11px;color:var(--dim);padding:3px 1px;text-align:center}
 #nextCard .ic{font-size:24px}
-.card{flex:1;position:relative;background:linear-gradient(180deg,#3a4726,#232d15 55%,#161d0e);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 -8px 14px rgba(0,0,0,.35),0 3px 6px rgba(0,0,0,.35);border:2px solid var(--line);border-radius:14px;padding:5px 2px 4px;text-align:center;cursor:pointer;touch-action:none;min-height:92px;color:var(--ink);font-family:inherit}
+.card{flex:1;position:relative;background:linear-gradient(180deg,#7fb6d9 0,#3f7f5e 42%,#232d15 78%,#161d0e);box-shadow:inset 0 2px 0 rgba(255,255,255,.55),inset 0 -10px 16px rgba(0,0,0,.42),0 4px 8px rgba(0,0,0,.45);border:3px solid #d8b96e;border-radius:16px;padding:5px 2px 4px;text-align:center;cursor:pointer;touch-action:none;min-height:98px;color:var(--ink);font-family:inherit;overflow:visible}
 .card.sel{border-color:var(--me);box-shadow:0 0 0 2px var(--me),0 0 16px rgba(79,195,255,.55);transform:translateY(-5px)}
 .card.cant{filter:grayscale(.75) brightness(.62)}
 .card .ic{font-size:32px;line-height:1.15;display:block}
-.card canvas.art{width:66px;height:52px;display:block;margin:0 auto;filter:drop-shadow(0 3px 3px rgba(0,0,0,.45))}
+.card canvas.art{width:74px;height:58px;display:block;margin:0 auto;filter:drop-shadow(0 4px 4px rgba(0,0,0,.5))}
 #nextCard canvas.art{width:44px;height:36px;display:block;margin:0 auto}
-.card .nm{font-weight:900;font-size:13.5px;display:block;line-height:1.15}
+.card .nm{font-weight:900;font-size:13.5px;display:block;line-height:1.15;background:rgba(10,14,8,.72);border-radius:999px;padding:2px 4px;margin:1px 2px 0;text-shadow:0 1px 2px #000}
 .card .ds{font-size:10px;color:var(--dim);display:block;line-height:1.2;margin-top:2px}
 .card .cost{position:absolute;top:-7px;inset-inline-start:-5px;background:var(--acc);color:#1a1002;font-weight:900;border-radius:50%;width:26px;height:26px;line-height:26px;font-size:15px;border:2px solid #ffe1b8;z-index:2}
 #ghost{position:fixed;z-index:50;pointer-events:none;font-size:40px;transform:translate(-50%,-70%);display:none;filter:drop-shadow(0 4px 4px rgba(0,0,0,.6))}
@@ -84,7 +84,7 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 
     <div class="overlay" id="menu">
       <h1>BATTLE <span>COMMAND</span></h1>
-      <div id="verLine">גרסה V23</div>
+      <div id="verLine">גרסה V24 · גרפיקה כמו קלאש ותיקון גשר</div>
       <p class="sub">קרב כרטיסים צבאי בזמן אמת · 3 דקות · הפילו את הבסיס המרכזי או יותר מוצבים מהאויב</p>
       <div class="secT">🗺️ בחרו מפה</div>
       <div class="maps" id="mapRow"></div>
@@ -129,7 +129,7 @@ canvas#cv{position:absolute;inset:0;width:100%;height:100%;display:block;touch-a
 
 <script>
 "use strict";
-/* ================= BATTLE COMMAND V23 =================
+/* ================= BATTLE COMMAND V24 =================
    Single-file Hebrew military card battler.
    Canvas arena + DOM cards. window.__sim exposes a headless
    simulation API (start/step/state) used by local tests. */
@@ -225,7 +225,7 @@ function spawnUnit(side,type,x,y,drop){
   const u={id:uid++,side,type,x:clamp(x,14,W-14),y:clamp(y,14,H-14),
     hp:st.hp,maxHp:st.hp,cd:rr(0.2,0.6),target:null,retarget:rr(0,0.2),
     angle:side==="player"?-Math.PI/2:Math.PI/2,walk:rr(0,6),recoil:0,flash:0,
-    drop:drop?1:0,dead:false};
+    drop:drop?1:0,dead:false,captureIntent:false,capturing:null};
   G.units.push(u);return u;
 }
 function deploy(side,cardId,x,y){
@@ -239,7 +239,14 @@ function deploy(side,cardId,x,y){
     const type=c.unit||cardId,n=c.count||1;
     for(let i=0;i<n;i++){
       const a=(i/n)*Math.PI*2,rad=n>1?20:0;
-      spawnUnit(side,type,x+Math.cos(a)*rad,y+Math.sin(a)*rad*0.8,cardId==="para");
+      const u=spawnUnit(side,type,x+Math.cos(a)*rad,y+Math.sin(a)*rad*0.8,cardId==="para");
+      /* V24 bridge fix: only units deliberately deployed near an objective
+         stop to capture it. Units merely crossing a bridge keep moving.
+         Heavy tanks and AA never stop to capture. */
+      if(type!=="heavy"&&type!=="aa"&&!UNITS[type].flying){
+        if(Math.hypot(x-G.oil.x,y-G.oil.y)<=G.oil.r+26)u.captureIntent=true;
+        if(Math.hypot(x-G.sideBase.x,y-G.sideBase.y)<=G.sideBase.r+26)u.captureIntent=true;
+      }
     }
     burst(x,y,TEAM[side].main,10,60);sfx("deploy");
   }
@@ -255,7 +262,12 @@ function burst(x,y,color,n,spd){
   if(G.parts.length>320)G.parts.splice(0,G.parts.length-320);
 }
 function explode(x,y,r,dmg,side){
-  burst(x,y,"#ffb03a",22,150);burst(x,y,"#ff5a2a",14,100);burst(x,y,"#555555",10,55);
+  burst(x,y,"#fff3c4",16,190);burst(x,y,"#ffb03a",26,160);
+  burst(x,y,"#ff5a2a",18,110);burst(x,y,"#555555",12,60);
+  for(let i=0;i<7;i++)G.parts.push({x:x+(Math.random()-0.5)*r*0.7,
+    y:y+(Math.random()-0.5)*r*0.5,vx:(Math.random()-0.5)*24,vy:-22-Math.random()*26,
+    t:0,life:0.8+Math.random()*0.5,color:"#6b6257",r:5+Math.random()*6,smoke:true});
+  G.parts.push({x:x,y:y,vx:0,vy:0,t:0,life:0.38,color:"#ffd27a",r:r*0.32,ring:true});
   G.shake=Math.min(7,G.shake+3.5);sfx("boom");
   for(const u of G.units.slice())
     if(u.side!==side&&!u.dead&&Math.hypot(u.x-x,u.y-y)<=r+unitR(u))damageUnit(u,dmg,side);
@@ -340,10 +352,17 @@ function bridgeWaypoint(u,tx,ty){
 function moveUnit(u,dt){
   const st=UNITS[u.type];
   if(u.drop>0){u.drop=Math.max(0,u.drop-dt*0.55);return;}
-  /* hold position to capture an objective we don't own (unless fighting a unit) */
-  if(!st.flying&&(!u.target||u.target.isStruct)){
-    for(const obj of[G.oil,G.sideBase])
-      if(obj.owner!==u.side&&Math.hypot(u.x-obj.x,u.y-obj.y)<=obj.r-6)return;
+  /* V24: hold to capture ONLY if deployed with capture intent near the
+     objective. Passing through on a bridge never stops a unit, and
+     heavy tanks / AA never stop. This fixes the left bridge being
+     blocked by the oil zone overlapping its lane. */
+  u.capturing=null;
+  if(u.captureIntent&&u.type!=="heavy"&&u.type!=="aa"&&!st.flying&&
+     (!u.target||u.target.isStruct)){
+    const objs=[[G.oil,"oil"],[G.sideBase,"base"]];
+    for(const [obj,kind] of objs)
+      if(obj.owner!==u.side&&Math.hypot(u.x-obj.x,u.y-obj.y)<=obj.r-6){
+        u.capturing=kind;return;}
   }
   let tx=u.x,ty=u.side==="player"?80:H-80,stopAt=0;
   const t=u.target;
@@ -643,7 +662,7 @@ const __sim={
 if(typeof window!=="undefined")window.__sim=__sim;
 if(typeof module!=="undefined"&&module.exports)
   module.exports={__sim:__sim,newGame:newGame,update:update,deploy:deploy,
-    canDeploy:canDeploy,CARDS:CARDS,MAPS:MAPS,getG:()=>G};
+    canDeploy:canDeploy,CARDS:CARDS,MAPS:MAPS,getG:()=>G,spawnUnit:spawnUnit};
 
 /* ================= browser UI ================= */
 if(typeof document!=="undefined"&&document.getElementById("cv")){
@@ -754,6 +773,28 @@ function makeTerrain(){
   const vg=c.createRadialGradient(200,320,190,200,320,430);
   vg.addColorStop(0,"rgba(0,0,0,0)");vg.addColorStop(1,"rgba(0,0,0,.20)");
   c.fillStyle=vg;c.fillRect(0,0,W,H);
+  /* V24 arena richness: checker tiles, lane arrows, objective pads, frame */
+  for(let y=0;y<H;y+=40)for(let x=0;x<W;x+=40)
+    if(((x+y)/40)%2===1){c.fillStyle="rgba(255,255,255,.055)";c.fillRect(x,y,40,40);}
+  c.strokeStyle="rgba(255,255,255,.16)";c.lineWidth=1;
+  for(let x=0;x<=W;x+=40){c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke();}
+  for(let y=0;y<=H;y+=40){c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke();}
+  for(const bx of[82,318])for(const dir of[-1,1]){
+    c.fillStyle=dir<0?"rgba(79,195,255,.20)":"rgba(255,81,72,.20)";
+    for(let i=0;i<3;i++){const y=RIVER_Y+dir*(58+i*52);
+      c.beginPath();c.moveTo(bx-13,y-dir*10);c.lineTo(bx+13,y-dir*10);
+      c.lineTo(bx,y+dir*12);c.closePath();c.fill();}}
+  for(const ox of[50,350]){
+    const og2=c.createRadialGradient(ox,RIVER_Y,4,ox,RIVER_Y,62);
+    og2.addColorStop(0,"rgba(255,240,200,.30)");og2.addColorStop(1,"rgba(255,240,200,0)");
+    c.fillStyle=og2;c.beginPath();c.arc(ox,RIVER_Y,62,0,7);c.fill();
+    c.strokeStyle="rgba(90,64,30,.55)";c.lineWidth=3;
+    c.beginPath();c.arc(ox,RIVER_Y,58,0,7);c.stroke();}
+  c.strokeStyle="rgba(255,255,255,.55)";c.lineWidth=2;
+  for(let i=0;i<18;i++){const x=sr()*W,y=RIVER_Y-10+sr()*20;
+    c.beginPath();c.moveTo(x,y);c.lineTo(x+9+sr()*16,y);c.stroke();}
+  c.strokeStyle="#3a2c14";c.lineWidth=10;c.strokeRect(0,0,W,H);
+  c.strokeStyle="#d8b96e";c.lineWidth=3;c.strokeRect(5,5,W-10,H-10);
   c.fillStyle="rgba(0,0,0,.4)";c.font="bold 11px system-ui";c.textAlign="center";
   c.fillText("— קו החזית —",200,RIVER_Y+4);
 }
@@ -793,8 +834,19 @@ function drawCardArt(canvas,cid){
   const c=canvas.getContext("2d");
   const w=canvas.width,h=canvas.height;
   c.clearRect(0,0,w,h);
+  const sky=c.createLinearGradient(0,0,0,h);
+  sky.addColorStop(0,"#9fd8f2");sky.addColorStop(.55,"#cfe8c8");sky.addColorStop(1,"#7fae56");
+  c.fillStyle=sky;c.fillRect(0,0,w,h);
+  c.save();c.translate(w/2,h*0.46);c.fillStyle="rgba(255,255,255,.20)";
+  for(let i=0;i<12;i++){c.rotate(Math.PI/6);
+    c.beginPath();c.moveTo(0,0);c.lineTo(w*0.72,-7);c.lineTo(w*0.72,7);c.fill();}
+  c.restore();
+  c.fillStyle="rgba(70,110,45,.85)";
+  c.beginPath();c.ellipse(w/2,h*0.94,w*0.52,h*0.30,0,0,7);c.fill();
+  c.fillStyle="rgba(255,255,255,.35)";
+  c.beginPath();c.ellipse(w/2,h*0.88,w*0.42,h*0.20,0,0,7);c.fill();
   const bg=c.createRadialGradient(w/2,h*0.42,4,w/2,h/2,w*0.62);
-  bg.addColorStop(0,"rgba(255,240,200,.28)");bg.addColorStop(1,"rgba(0,0,0,0)");
+  bg.addColorStop(0,"rgba(255,240,200,.30)");bg.addColorStop(1,"rgba(0,0,0,0)");
   c.fillStyle=bg;c.fillRect(0,0,w,h);
   ctx=c;hpBar=function(){};
   try{
@@ -815,18 +867,26 @@ function drawCardArt(canvas,cid){
       c.beginPath();c.moveTo(-2,18);c.lineTo(-2,25);c.stroke();
       c.restore();
     }else if(cid==="para"){
+      c.save();c.translate(w/2,h*0.62);c.scale(1.25,1.25);c.translate(-w/2,-h*0.62);
       drawUnit(fake("infantry",w*0.34,h*0.62,0.55));
       drawUnit(fake("infantry",w*0.66,h*0.62,0.55));
       drawUnit(fake("infantry",w*0.5,h*0.78,0.3));
+      c.restore();
     }else if(cid==="infantry"){
+      c.save();c.translate(w/2,h*0.62);c.scale(1.3,1.3);c.translate(-w/2,-h*0.62);
       drawUnit(fake("infantry",w*0.3,h*0.66,0));
-      drawUnit(fake("infantry",w*0.52,h*0.56,0));
+      drawUnit(fake("infantry",w*0.52,h*0.54,0));
       drawUnit(fake("infantry",w*0.72,h*0.68,0));
+      c.restore();
     }else{
       const type=CARDS[cid].unit||cid;
       const u=fake(type,w/2,h*0.58,0);
       if(type==="heli")u.y=h*0.52;
+      c.save();c.translate(w/2,h*0.58);
+      const us=(type==="tank"||type==="heavy"||type==="heli"||type==="artillery")?1.45:1.7;
+      c.scale(us,us);c.translate(-w/2,-h*0.58);
       drawUnit(u);
+      c.restore();
     }
   }finally{ctx=real;hpBar=realHp;}
 }
@@ -1057,6 +1117,8 @@ function drawUnit(u){
     ctx.translate(0,-u.drop*10);
   }
   ctx.translate(0,bob*0.4-(fly?7:0));
+  const vScale=fly?1.12:(u.type==="tank"||u.type==="heavy"||u.type==="artillery")?1.14:1.24;
+  ctx.scale(vScale,vScale);
   const flash=u.flash>0;
   const body=flash?"#ffffff":T.dark,main=flash?"#ffffff":T.main,light=flash?"#ffffff":T.light;
   const out="#10131a",legSwing=Math.sin(u.walk)*4;
@@ -1080,12 +1142,23 @@ function drawUnit(u){
       ctx.fillStyle="#ff8a2a";
       ctx.beginPath();ctx.moveTo(15,-6.5);ctx.lineTo(21,-3);ctx.lineTo(15,0.5);ctx.fill();}
     ctx.restore();
-    ctx.fillStyle="#e8b98a";ctx.beginPath();ctx.arc(0,-9,6,0,7);ctx.fill();
-    ctx.fillStyle=helmet;ctx.strokeStyle=out;ctx.lineWidth=1.8;
-    ctx.beginPath();ctx.arc(0,-10.5,7.2,Math.PI*0.95,Math.PI*2.05);ctx.closePath();ctx.fill();ctx.stroke();
-    ctx.fillRect(-7.6,-11,15.2,2.6);
-    ctx.fillStyle="rgba(255,255,255,.5)";
-    ctx.beginPath();ctx.ellipse(-2.6,-14.6,3.2,1.7,-0.5,0,7);ctx.fill();
+    ctx.fillStyle="#f2c491";ctx.strokeStyle=out;ctx.lineWidth=1.8;
+    ctx.beginPath();ctx.arc(0,-9,6.8,0,7);ctx.fill();ctx.stroke();
+    ctx.fillStyle="#1c1c1c";
+    ctx.beginPath();ctx.arc(-2.4,-8.6,1.15,0,7);ctx.arc(2.4,-8.6,1.15,0,7);ctx.fill();
+    ctx.fillStyle="rgba(255,255,255,.9)";
+    ctx.beginPath();ctx.arc(-2,-9.1,0.45,0,7);ctx.arc(2.8,-9.1,0.45,0,7);ctx.fill();
+    ctx.strokeStyle="#7a4a28";ctx.lineWidth=1.3;ctx.lineCap="round";
+    ctx.beginPath();ctx.arc(0,-6.2,2.4,0.25,Math.PI-0.25);ctx.stroke();
+    ctx.fillStyle="rgba(255,120,110,.45)";
+    ctx.beginPath();ctx.arc(-4.4,-6.4,1.6,0,7);ctx.arc(4.4,-6.4,1.6,0,7);ctx.fill();
+    ctx.fillStyle=helmet;ctx.strokeStyle=out;ctx.lineWidth=1.9;
+    ctx.beginPath();ctx.arc(0,-10.8,7.8,Math.PI*0.95,Math.PI*2.05);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillRect(-8.2,-11.4,16.4,2.8);
+    ctx.fillStyle="rgba(255,255,255,.55)";
+    ctx.beginPath();ctx.ellipse(-2.8,-15.2,3.4,1.8,-0.5,0,7);ctx.fill();
+    ctx.fillStyle="#ffc02a";ctx.font="7px system-ui";ctx.textAlign="center";
+    ctx.fillText("★",0,-12.6);
   }
   if(u.type==="infantry")soldier(main,15);
   else if(u.type==="commando"){soldier("#2e7d4f",17);
@@ -1104,10 +1177,17 @@ function drawUnit(u){
     ctx.strokeStyle="#141414";ctx.lineWidth=2;
     ctx.beginPath();ctx.moveTo(24,1);ctx.lineTo(27,8);ctx.stroke();
     ctx.restore();
-    ctx.fillStyle="#e8b98a";ctx.beginPath();ctx.arc(0,-6,6,0,7);ctx.fill();
-    ctx.fillStyle=main;ctx.strokeStyle=out;ctx.lineWidth=1.8;
-    ctx.beginPath();ctx.arc(0,-7.5,7.2,Math.PI*0.95,Math.PI*2.05);ctx.closePath();ctx.fill();ctx.stroke();
-    ctx.fillRect(-7.6,-8,15.2,2.6);
+    ctx.fillStyle="#f2c491";ctx.strokeStyle=out;ctx.lineWidth=1.8;
+    ctx.beginPath();ctx.arc(0,-6,6.8,0,7);ctx.fill();ctx.stroke();
+    ctx.fillStyle="#1c1c1c";
+    ctx.beginPath();ctx.arc(-2.4,-5.6,1.15,0,7);ctx.arc(2.4,-5.6,1.15,0,7);ctx.fill();
+    ctx.strokeStyle="#7a4a28";ctx.lineWidth=1.3;
+    ctx.beginPath();ctx.moveTo(-1.8,-2.8);ctx.lineTo(1.8,-2.8);ctx.stroke();
+    ctx.fillStyle=main;ctx.strokeStyle=out;ctx.lineWidth=1.9;
+    ctx.beginPath();ctx.arc(0,-7.8,7.8,Math.PI*0.95,Math.PI*2.05);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillRect(-8.2,-8.4,16.4,2.8);
+    ctx.fillStyle="rgba(255,255,255,.55)";
+    ctx.beginPath();ctx.ellipse(-2.8,-12.2,3.4,1.8,-0.5,0,7);ctx.fill();
     ctx.strokeStyle="#ffc02a";ctx.lineWidth=2;
     ctx.beginPath();ctx.arc(0,-26,6,0,7);ctx.stroke();
     ctx.beginPath();ctx.moveTo(-9,-26);ctx.lineTo(-3,-26);ctx.moveTo(3,-26);ctx.lineTo(9,-26);
@@ -1150,6 +1230,13 @@ function drawUnit(u){
     ctx.fillStyle="rgba(255,255,255,.45)";
     ctx.beginPath();ctx.ellipse(-4.5,-4.5,3.4,1.8,-0.6,0,7);ctx.fill();
     ctx.fillStyle=main;ctx.beginPath();ctx.arc(-1,0,4.4,0,7);ctx.fill();
+    ctx.fillStyle="#ffffff";ctx.font="8px system-ui";ctx.textAlign="center";
+    ctx.fillText("★",-1,2.8);
+    ctx.strokeStyle="#1a1a1a";ctx.lineWidth=1.6;
+    ctx.beginPath();ctx.moveTo(-12,-8);ctx.lineTo(-17,-19);ctx.stroke();
+    ctx.fillStyle="#ff5148";ctx.beginPath();ctx.arc(-17,-19,1.8,0,7);ctx.fill();
+    ctx.fillStyle="#ffe9a8";
+    ctx.beginPath();ctx.arc(14,-6,2,0,7);ctx.arc(14,6,2,0,7);ctx.fill();
     ctx.restore();
   }
   else if(u.type==="artillery"){
@@ -1182,6 +1269,10 @@ function drawUnit(u){
     const cg=ctx.createRadialGradient(11,-4,1,8,0,10);
     cg.addColorStop(0,"#ffffff");cg.addColorStop(.5,light);cg.addColorStop(1,"#2c4a5e");
     ctx.fillStyle=flash?"#ffffff":cg;ctx.beginPath();ctx.ellipse(8,0,9,8,0,0,7);ctx.fill();
+    ctx.fillStyle="#f2c491";ctx.beginPath();ctx.arc(9,0,4.2,0,7);ctx.fill();
+    ctx.fillStyle="#1c1c1c";
+    ctx.beginPath();ctx.arc(10.4,-1.2,0.8,0,7);ctx.fill();
+    ctx.fillStyle=main;ctx.beginPath();ctx.arc(9,-1.6,4.4,Math.PI,0);ctx.fill();
     ctx.fillStyle="rgba(255,255,255,.65)";
     ctx.beginPath();ctx.ellipse(11,-4,3.6,1.7,-0.5,0,7);ctx.fill();
     ctx.strokeStyle="rgba(0,0,0,.55)";ctx.lineWidth=2.4;
@@ -1201,7 +1292,12 @@ function drawUnit(u){
     ctx.fillStyle="#14181f";ctx.beginPath();ctx.arc(0,-4,3.6,0,7);ctx.fill();
   }
   ctx.restore();
-  hpBar(u.x,u.y-r-13,r*1.7,u.hp/u.maxHp,T.main);
+  hpBar(u.x,u.y-r-15,r*1.8,u.hp/u.maxHp,T.main);
+  if(u.capturing){
+    ctx.font="15px system-ui";ctx.textAlign="center";
+    ctx.fillText(u.capturing==="oil"?"🛢️":"🏕️",u.x,u.y-r-22);
+    label("כובש…",u.x,u.y-r-36,10.5,"#ffe9a8");
+  }
 }
 function drawDeployZones(){
   if(selected===null||!G||G.state!=="playing")return;
@@ -1266,6 +1362,9 @@ function render(){
     ctx.beginPath();ctx.arc(G.plane.tx,G.plane.ty,78,0,7);ctx.stroke();ctx.setLineDash([]);
   }
   for(const p of G.parts){const fr=p.t/p.life;
+    if(p.ring){ctx.globalAlpha=0.85*(1-fr);ctx.strokeStyle=p.color;
+      ctx.lineWidth=5*(1-fr)+1;
+      ctx.beginPath();ctx.arc(p.x,p.y,p.r+fr*70,0,7);ctx.stroke();continue;}
     ctx.globalAlpha=(p.smoke?0.34:1)*(1-fr);ctx.fillStyle=p.color;
     ctx.beginPath();ctx.arc(p.x,p.y,p.r*(p.smoke?1+fr*2.2:1-fr*0.4),0,7);ctx.fill();}
   ctx.globalAlpha=1;
