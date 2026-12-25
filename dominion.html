@@ -14,13 +14,16 @@ h1{margin:0;font-size:28px;letter-spacing:1px}
 .ver{opacity:.9;font-size:14px;margin-top:2px}
 #hud{position:absolute;top:78px;right:12px;left:12px;display:none;justify-content:center;gap:8px;flex-wrap:wrap;pointer-events:none}
 #hud span{background:rgba(8,25,42,.88);border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:6px 12px;font-weight:800;font-size:15px}
-#panel{position:absolute;right:12px;left:12px;bottom:12px;background:rgba(8,25,42,.94);border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:14px;box-shadow:0 10px 30px rgba(0,0,0,.45);max-height:52vh;overflow-y:auto}
+#panel{position:absolute;right:10px;left:10px;bottom:10px;background:rgba(8,25,42,.94);border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.45);max-height:44vh;overflow-y:auto}
+.panelHead{display:flex;align-items:center;gap:8px}
+.panelHead #selName{flex:1}
+.collapseBtn{flex:0 0 auto;padding:5px 11px;font-size:13px;background:#26384d}
 #selName{font-size:21px;font-weight:800}
 #hint{opacity:.9;margin-top:4px;line-height:1.45;font-size:15px}
 .msg{background:rgba(22,119,255,.18);border:1px solid rgba(22,119,255,.45);border-radius:12px;padding:9px 11px;margin-top:9px;line-height:1.45;font-size:15px}
-.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px;align-items:center}
 .label{width:100%;opacity:.85;font-weight:700;margin-top:4px}
-button{border:0;border-radius:999px;padding:9px 14px;font-size:15px;font-weight:700;background:#173a5c;color:#fff;cursor:pointer}
+button{border:0;border-radius:999px;padding:8px 12px;font-size:14.5px;font-weight:700;background:#173a5c;color:#fff;cursor:pointer}
 button:active{transform:scale(.97)}
 .primary{background:#1677ff}
 .danger{background:#7a2430}
@@ -34,7 +37,7 @@ button:active{transform:scale(.97)}
 </head>
 <body>
 <div id="app"></div>
-<header><h1>🌍 Dominion</h1><div class="ver">Dominion · משחק מלא V2 · 3 מפות</div></header>
+<header><h1>🌍 Dominion</h1><div class="ver">Dominion · משחק מלא V3 · תיקון פאנל</div></header>
 <div id="hud"><span id="hudMoney"></span><span id="hudOil"></span><span id="hudTurn"></span><span id="hudControl"></span></div>
 <div id="panel"></div>
 <script>
@@ -80,13 +83,13 @@ const MAP_DEFS={
  detailed:{name:'מפה מפורטת',desc:'90 מדינות · משחק ארוך',pace:1,startMoney:150,startOil:35,armyBonus:0,groups:null}
 };
 let currentMap='regular';
-let ACTIVE=[],BY_ID={},NEIGHBORS={},META={},CONTINENTS_ACTIVE={};
+let ACTIVE=[],BY_ID={},NEIGHBORS={},META={},CONTINENTS_ACTIVE={},MEMBER_TO_TERR={};
 function continentOf(id){for(const k in CONTINENTS)if(CONTINENTS[k].includes(id))return k;return 'אסיה';}
 function buildMap(mapId){
  currentMap=MAP_DEFS[mapId]?mapId:'regular';
  const def=MAP_DEFS[currentMap];
  const groups=def.groups||COUNTRIES.map(c=>[c.id]);
- const memberToTerr={};
+ const memberToTerr={};MEMBER_TO_TERR=memberToTerr;
  ACTIVE=groups.map(g=>{
   const name=(g.length>1&&typeof g[g.length-1]==='string'&&!FULL_BY_ID[g[g.length-1]])?g[g.length-1]:null;
   const members=name?g.slice(0,-1):g.slice();
@@ -119,7 +122,7 @@ function buildMap(mapId){
 }
 buildMap(currentMap);
 function emptyUnits(){return {inf:0,tank:0,at:0,jet:0,aa:0};}
-function totalUnits(u){return UNIT_TYPES.reduce((s,t)=>s+(u[t]||0),0);}
+function totalUnits(u){if(!u)return 0;return UNIT_TYPES.reduce((s,t)=>s+(u[t]||0),0);}
 function cloneUnits(u){const o=emptyUnits();for(const t of UNIT_TYPES)o[t]=u[t]||0;return o;}
 function rngNext(g){g.seed=(g.seed*1664525+1013904223)>>>0;return g.seed/4294967296;}
 function hashStr(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return h;}
@@ -338,17 +341,19 @@ function endTurnCore(g){
 // ===== CORE END =====
 
 // ===== UI =====
-let G=null,selected=null,attackFrom=null,composer=null,busy=false;
+let G=null,selected=null,attackFrom=null,composer=null,busy=false,panelCollapsed=false;
 const $=id=>document.getElementById(id);
 const W=4096,H=2048;
 const texCanvas=document.createElement('canvas');texCanvas.width=W;texCanvas.height=H;
 const tctx=texCanvas.getContext('2d');
 function xy(lon,lat){return [(lon+180)/360*W,(90-lat)/180*H];}
 function ownerColor(cid){
- if(!G)return (selected&&cid===selected.id)?'#1677ff':'#d8c58f';
- const o=G.owner[cid];
- if(selected&&cid===selected.id&&o!==0)return '#ffd23f';
- return o===-1?'#d8c58f':G.players[o].color;
+ const terr=MEMBER_TO_TERR[cid]||cid;
+ if(!G)return (selected&&terr===selected.id)?'#1677ff':'#d8c58f';
+ const o=G.owner[terr];
+ if(selected&&terr===selected.id&&o!==0)return '#ffd23f';
+ if(o===undefined||o===-1||!G.players[o])return '#d8c58f';
+ return G.players[o].color;
 }
 function drawTexture(){
  const g=tctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#123a5e');g.addColorStop(.5,'#0b5f8a');g.addColorStop(1,'#123a5e');
@@ -364,7 +369,7 @@ function drawTexture(){
  tctx.fillStyle=ownerColor('ISR');tctx.fill();
  if(G){
   tctx.textAlign='center';tctx.textBaseline='middle';
-  for(const c of COUNTRIES){
+  for(const c of ACTIVE){
    const n=totalUnits(G.units[c.id]);if(!n)continue;
    const [x,y]=xy(c.c[0],c.c[1]);
    tctx.font='bold 30px system-ui,Arial';
@@ -530,13 +535,18 @@ function refreshHUD(){
 }
 function btn(text,cls,fn){const b=document.createElement('button');b.textContent=text;if(cls)b.className=cls;b.onclick=()=>{soundClick();fn();};return b;}
 function renderPanel(msg){
- refreshHUD();drawTexture();
- const panel=$('panel');panel.innerHTML='';
+ refreshHUD();
+ try{drawTexture();}catch(e){}
+ const panel=$('panel');panel.innerHTML='';panel.scrollTop=0;
+ const head=document.createElement('div');head.className='panelHead';
  const title=document.createElement('div');title.id='selName';
+ const toggle=btn(panelCollapsed?'הרחב ▴':'כווץ ▾','collapseBtn',()=>{panelCollapsed=!panelCollapsed;renderPanel();});
+ head.appendChild(title);head.appendChild(toggle);
  const info=document.createElement('div');info.id='hint';
  const actions=document.createElement('div');actions.className='actions';
- panel.appendChild(title);panel.appendChild(info);panel.appendChild(actions);
+ panel.appendChild(head);panel.appendChild(info);panel.appendChild(actions);
  if(msg){const m=document.createElement('div');m.className='msg';m.textContent=msg;panel.insertBefore(m,actions);}
+ if(panelCollapsed){info.style.display='none';actions.style.display='none';const mEl=panel.querySelector('.msg');if(mEl)mEl.style.display='none';}
  if(!G){
   title.textContent=selected?('מדינת פתיחה: '+selected.name):'בחר מדינת פתיחה';
    info.textContent='בחר מפה, סובב את כדור הארץ באצבע אחת, התקרב בצביטה, ולחץ על מדינה. ישראל מומלצת להתחלה. המטרה: לשלוט ב־70% מהעולם.';
@@ -547,7 +557,7 @@ function renderPanel(msg){
    }
    if(selected)actions.appendChild(btn('▶ התחל כיבוש מ'+selected.name,'primary',()=>startGame(selected.id)));
    const saved=loadSave(currentMap);
-   if(saved&&!saved.over)actions.appendChild(btn('↩ המשך משחק שמור ב'+MAP_DEFS[currentMap].name+' (תור '+saved.turn+')','',()=>{G=saved;selected=null;composer=null;renderPanel('המשחק נטען. בהצלחה בכיבוש!');}));
+   if(saved&&!saved.over)actions.appendChild(btn('↩ המשך משחק שמור ב'+MAP_DEFS[currentMap].name+' (תור '+saved.turn+')','',()=>{if(saved.map&&saved.map!==currentMap)buildMap(saved.map);G=saved;selected=null;composer=null;panelCollapsed=false;renderPanel('המשחק נטען. בהצלחה בכיבוש!');}));
    actions.appendChild(btn(soundMuted?'🔇 צלילים כבויים':'🔊 צלילים דולקים','ghost',()=>{setMuted(!soundMuted);if(!soundMuted)soundBuy();renderPanel();}));
   if(selected)addNeighbors(actions,selected);
   return;
@@ -672,7 +682,7 @@ function switchMap(mid){
 }
 function startGame(cid){
  G=createGame(cid,Date.now()%2147483647,currentMap);
- selected=BY_ID[cid];composer=null;saveGame();soundConquer();
+ selected=BY_ID[cid];composer=null;panelCollapsed=false;saveGame();soundConquer();
  renderPanel('הכיבוש מתחיל מ'+BY_ID[cid].name+' ב'+MAP_DEFS[currentMap].name+'! קנה יחידות ותקוף שכנים. מטרה: 70% מהעולם.');
 }
 function newGame(){
@@ -681,7 +691,7 @@ function newGame(){
  renderPanel();
 }
 function selectCountry(c,zoom){
- selected=c;composer=null;
+ selected=c;composer=null;panelCollapsed=false;
  if(zoom){const f=fitCountry(c);targetLon=f.lon;targetLat=f.lat;targetZ=f.z;}
  renderPanel();
 }
