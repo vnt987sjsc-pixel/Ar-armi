@@ -25,10 +25,10 @@ button:active{transform:scale(.97)}
 </head>
 <body>
 <div id="app"></div>
-<header><h1>🌍 Dominion</h1><div class="ver">אבטיפוס גלובוס V3 · כיבוש עולמי</div></header>
+<header><h1>🌍 Dominion</h1><div class="ver">אבטיפוס גלובוס V4 · כיבוש עולמי</div></header>
 <div id="panel">
 <div id="selName">בחר מדינת פתיחה</div>
-<div id="hint">סובב את כדור הארץ באצבע אחת או בשתיים, התקרב בצביטה, ולחץ על מדינה. ישראל מומלצת להתחלה, אבל הבחירה חופשית.</div>
+<div id="hint">סובב את כדור הארץ באצבע אחת ימינה־שמאלה ולמעלה־למטה, התקרב בצביטה בשתי אצבעות, ולחץ על מדינה. ישראל מומלצת להתחלה, אבל הבחירה חופשית.</div>
 <div id="neighbors"></div>
 <button id="reset">איפוס בחירה</button>
 </div>
@@ -80,20 +80,56 @@ const starGeo=new THREE.BufferGeometry();const pos=[];
 for(let i=0;i<700;i++){const r=20+Math.random()*20,th=Math.random()*Math.PI*2,ph=Math.acos(2*Math.random()-1);pos.push(r*Math.sin(ph)*Math.cos(th),r*Math.cos(ph),r*Math.sin(ph)*Math.sin(th));}
 starGeo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
 scene.add(new THREE.Points(starGeo,new THREE.PointsMaterial({color:0xffffff,size:.06})));
-let targetQuat=new THREE.Quaternion();
-function orientTo(lon,lat,instant){const q=new THREE.Quaternion().setFromUnitVectors(llToVec(lon,lat,1).normalize(),new THREE.Vector3(0,0,1));targetQuat.copy(q);if(instant)globe.quaternion.copy(q);}
-orientTo(35.2,32.16,true);
-let dragging=false,lastX=0,lastY=0,moved=0,pinchDist=0,lastMidX=0,lastMidY=0,multiTouch=false,targetZ=camera.position.z;
-function dragRotate(dx,dy){const qy=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),dx*.006);const qx=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1,0,0),dy*.006);targetQuat.premultiply(qy).premultiply(qx);}
+// מירכוז פשוט: קו אורך וקו רוחב בלבד, צפון תמיד למעלה, בלי גלגול באלכסון
+let centerLon=35.2,centerLat=32.16,targetLon=35.2,targetLat=32.16;
+function quatFor(lon,lat){
+  const z=llToVec(lon,lat,1).normalize();
+  const pole=new THREE.Vector3(0,1,0);
+  let y=pole.clone().addScaledVector(z,-pole.dot(z));
+  if(y.lengthSq()<.0001)y=new THREE.Vector3(0,0,1);else y.normalize();
+  const x=new THREE.Vector3().crossVectors(y,z).normalize();
+  const m=new THREE.Matrix4().makeBasis(x,y,z).transpose();
+  return new THREE.Quaternion().setFromRotationMatrix(m);
+}
+function applyOrientation(){globe.quaternion.copy(quatFor(centerLon,centerLat));}
+applyOrientation();
+let dragging=false,lastX=0,lastY=0,moved=0,pinchDist=0,multiTouch=false,targetZ=camera.position.z;
+function dragRotate(dx,dy){
+  const k=.22*(camera.position.z/3.1);
+  targetLon-=dx*k;
+  targetLat=Math.max(-65,Math.min(75,targetLat+dy*k));
+}
+function normLon(lon){while(lon>180)lon-=360;while(lon<-180)lon+=360;return lon;}
+function fitCountry(c){
+  const ring=c.rings.reduce((a,r)=>r.length>a.length?r:a,c.rings[0]);
+  const lons=ring.map(pt=>pt[0]),lats=ring.map(pt=>pt[1]);
+  const cen=[(Math.min(...lons)+Math.max(...lons))/2,(Math.min(...lats)+Math.max(...lats))/2];
+  const aspect=innerWidth/innerHeight,tanHalf=Math.tan(22.5*Math.PI/180);
+  const lo0=cen[0]*Math.PI/180,la0=cen[1]*Math.PI/180;
+  const pts=ring.map(pt=>{
+    const lo=pt[0]*Math.PI/180,la=pt[1]*Math.PI/180,d=lo-lo0;
+    return [Math.cos(la)*Math.sin(d),Math.cos(la0)*Math.sin(la)-Math.sin(la0)*Math.cos(la)*Math.cos(d),Math.sin(la0)*Math.sin(la)+Math.cos(la0)*Math.cos(la)*Math.cos(d)];
+  });
+  let z=5.2;
+  for(let cand=1.28;cand<=5.2;cand+=.02){
+    let ok=true;
+    for(const pt of pts){
+      if(pt[2]<=-.15){ok=false;break;}
+      const px=pt[0]/((cand-pt[2])*tanHalf*aspect),py=pt[1]/((cand-pt[2])*tanHalf);
+      if(Math.abs(px)>.94||py<-.42||py>.80){ok=false;break;}
+    }
+    if(ok){z=cand;break;}
+  }
+  return {lon:cen[0],lat:Math.max(-65,Math.min(75,cen[1])),z:z};
+}
 const el=renderer.domElement;
-el.addEventListener('touchstart',e=>{e.preventDefault();dragging=true;if(e.touches.length===1){lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;if(!multiTouch)moved=0;}if(e.touches.length>=2){multiTouch=true;moved=99;pinchDist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);lastMidX=(e.touches[0].clientX+e.touches[1].clientX)/2;lastMidY=(e.touches[0].clientY+e.touches[1].clientY)/2;}},{passive:false});
-el.addEventListener('touchmove',e=>{e.preventDefault();if(e.touches.length===1&&dragging){const dx=e.touches[0].clientX-lastX,dy=e.touches[0].clientY-lastY;moved+=Math.abs(dx)+Math.abs(dy);dragRotate(dx,dy);lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;}if(e.touches.length>=2){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);const midX=(e.touches[0].clientX+e.touches[1].clientX)/2,midY=(e.touches[0].clientY+e.touches[1].clientY)/2;dragRotate(midX-lastMidX,midY-lastMidY);targetZ=Math.max(1.55,Math.min(4.2,targetZ-(d-pinchDist)*.006));pinchDist=d;lastMidX=midX;lastMidY=midY;moved=99;}},{passive:false});
-el.addEventListener('touchend',e=>{e.preventDefault();if(e.touches.length===1){lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;dragging=true;moved=99;return;}if(e.touches.length===0){dragging=false;const wasMulti=multiTouch;multiTouch=false;if(!wasMulti&&moved<12&&e.changedTouches.length)pick(e.changedTouches[0].clientX,e.changedTouches[0].clientY);moved=0;}},{passive:false});
-el.addEventListener('touchcancel',()=>{dragging=false;multiTouch=false;moved=0;});
+el.addEventListener('touchstart',e=>{e.preventDefault();dragging=true;if(e.touches.length===1){lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;if(!multiTouch)moved=0;}if(e.touches.length>=2){multiTouch=true;moved=99;pinchDist=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);}},{passive:false});
+el.addEventListener('touchmove',e=>{e.preventDefault();if(e.touches.length===1&&dragging&&!multiTouch){const dx=e.touches[0].clientX-lastX,dy=e.touches[0].clientY-lastY;moved+=Math.abs(dx)+Math.abs(dy);dragRotate(dx,dy);lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;}if(e.touches.length>=2){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);targetZ=Math.max(1.28,Math.min(5.2,targetZ-(d-pinchDist)*.006));pinchDist=d;moved=99;}},{passive:false});
+el.addEventListener('touchend',e=>{if(e.touches.length===0){dragging=false;if(moved<12&&e.changedTouches.length)pick(e.changedTouches[0].clientX,e.changedTouches[0].clientY);multiTouch=false;}else if(e.touches.length===1){lastX=e.touches[0].clientX;lastY=e.touches[0].clientY;}});
 el.addEventListener('mousedown',e=>{dragging=true;moved=0;lastX=e.clientX;lastY=e.clientY;});
 addEventListener('mousemove',e=>{if(!dragging)return;const dx=e.clientX-lastX,dy=e.clientY-lastY;moved+=Math.abs(dx)+Math.abs(dy);dragRotate(dx,dy);lastX=e.clientX;lastY=e.clientY;});
 addEventListener('mouseup',e=>{if(dragging&&moved<8)pick(e.clientX,e.clientY);dragging=false;});
-el.addEventListener('wheel',e=>{targetZ=Math.max(1.55,Math.min(4.2,targetZ+e.deltaY*.002));});
+el.addEventListener('wheel',e=>{targetZ=Math.max(1.28,Math.min(5.2,targetZ+e.deltaY*.002));});
 function pointInRing(lon,lat,ring){let inside=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const xi=ring[i][0],yi=ring[i][1],xj=ring[j][0],yj=ring[j][1];if(((yi>lat)!==(yj>lat))&&(lon<(xj-xi)*(lat-yi)/(yj-yi)+xi))inside=!inside;}return inside;}
 function countryAt(lon,lat){return COUNTRIES.find(c=>c.rings.some(r=>pointInRing(lon,lat,r)));}
 function pick(px,py){
@@ -113,18 +149,18 @@ function selectCountry(c,zoom){
   const box=document.getElementById('neighbors');box.innerHTML='';
   const label=document.createElement('div');label.textContent='שכנים:';label.style.width='100%';label.style.opacity=.85;box.appendChild(label);
   for(const id of c.nb){const n=COUNTRIES.find(x=>x.id===id);if(!n)continue;const b=document.createElement('button');b.textContent=n.name;b.onclick=()=>selectCountry(n,true);box.appendChild(b);}
-  if(zoom){orientTo(c.c[0],c.c[1],false);targetZ=2.05;}
+  if(zoom){const f=fitCountry(c);targetLon=f.lon;targetLat=f.lat;targetZ=f.z;}
 }
 document.getElementById('reset').onclick=()=>{
   selected=null;drawTexture();
   document.getElementById('selName').textContent='בחר מדינת פתיחה';
-  document.getElementById('hint').textContent='סובב את כדור הארץ באצבע אחת או בשתיים, התקרב בצביטה, ולחץ על מדינה. ישראל מומלצת להתחלה, אבל הבחירה חופשית.';
+  document.getElementById('hint').textContent='סובב את כדור הארץ באצבע אחת ימינה־שמאלה ולמעלה־למטה, התקרב בצביטה בשתי אצבעות, ולחץ על מדינה. ישראל מומלצת להתחלה, אבל הבחירה חופשית.';
   document.getElementById('neighbors').innerHTML='';
   targetZ=3.1;
 };
 function animate(){
   requestAnimationFrame(animate);
-  globe.quaternion.slerp(targetQuat,.10);
+  centerLon+=normLon(targetLon-centerLon)*.10;centerLat+=(targetLat-centerLat)*.10;applyOrientation();
   camera.position.z+=(targetZ-camera.position.z)*.08;
   const markerOpacity=Math.max(0,Math.min(1,(camera.position.z-2.2)/.5));
   for(const sp of smallMarkers){sp.material.opacity=markerOpacity;sp.visible=markerOpacity>.02;}
