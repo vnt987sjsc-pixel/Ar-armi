@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>הבית הקטן שלי</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:none}
+html,body{margin:0;height:100%;overflow:hidden;font-family:"Segoe UI",system-ui,-apple-system,Arial,sans-serif;background:#ffeef7}
+#app{height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#top{display:flex;align-items:center;gap:8px;padding:6px 10px;background:#fff;box-shadow:0 2px 8px #0002;z-index:30;flex:0 0 auto}
+#marker{font-size:12px;color:#888;white-space:nowrap}
+#placeName{font-size:20px;font-weight:800;color:#d63384;flex:1;text-align:center;white-space:nowrap;overflow:hidden}
+.tbtn{min-width:52px;height:52px;border:3px solid #ffd1e8;background:#fff5fa;border-radius:16px;font-size:24px;cursor:pointer;flex:0 0 auto}
+.tbtn:active{transform:scale(.94)}
+#stage{position:relative;flex:1;overflow:hidden;min-height:0}
+#bg{position:absolute;inset:0;transition:background .4s}
+#floor{position:absolute;left:0;right:0;bottom:0;height:26%;transition:background .4s}
+.decor{position:absolute;pointer-events:none;filter:drop-shadow(0 4px 3px #0003)}
+.ent{position:absolute;cursor:grab;touch-action:none;filter:drop-shadow(0 6px 4px #0004);z-index:5}
+.ent:active{cursor:grabbing}
+.ent.sel{outline:4px dashed #ff5da2;outline-offset:3px;border-radius:20px}
+.obj{font-size:54px;line-height:1;text-align:center}
+.char{width:104px;height:150px}
+.char svg{width:100%;height:100%;overflow:visible;pointer-events:none}
+.shadow{position:absolute;bottom:-4px;left:12%;right:12%;height:14px;background:#0003;border-radius:50%;pointer-events:none}
+@keyframes swing{0%,100%{transform:rotate(14deg)}50%{transform:rotate(-14deg)}}
+@keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-42px)}}
+@keyframes seesaw{0%,100%{transform:translateY(0) rotate(-7deg)}50%{transform:translateY(-26px) rotate(7deg)}}
+@keyframes slide{0%{transform:translate(0,0)}55%{transform:translate(-86px,64px)}100%{transform:translate(0,0)}}
+@keyframes dance{0%,100%{transform:translateY(0) rotate(-6deg)}25%{transform:translateY(-18px) rotate(6deg)}50%{transform:translateY(0) rotate(-6deg)}75%{transform:translateY(-18px) rotate(6deg)}}
+@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@keyframes heart{0%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-70px) scale(1.6)}}
+@keyframes drop{0%{opacity:1;transform:translateY(-30px)}100%{opacity:0;transform:translateY(26px)}}
+.play-swing{animation:swing 1.6s ease-in-out infinite;transform-origin:top center}
+.play-tramp{animation:bounce .7s ease-in-out infinite}
+.play-seesaw{animation:seesaw 1.4s ease-in-out infinite}
+.play-slide{animation:slide 2.2s ease-in-out infinite}
+.dancing{animation:dance .8s ease-in-out infinite}
+.bob{animation:bob 2.4s ease-in-out infinite}
+.fx{position:absolute;font-size:30px;pointer-events:none;z-index:40;animation:heart 1s ease-out forwards}
+.drop{animation:drop .7s ease-in forwards}
+body.paused *{animation-play-state:paused!important}
+@media (prefers-reduced-motion:reduce){*{animation-duration:0.01s!important;animation-iteration-count:1!important}}
+#nav{flex:0 0 auto;background:#fff;box-shadow:0 -2px 8px #0002;z-index:30;padding:6px 8px}
+#tools{display:flex;gap:6px;justify-content:center;margin-bottom:6px;flex-wrap:wrap}
+.tool{min-height:52px;padding:4px 12px;border:3px solid #cdeffd;background:#f0fbff;border-radius:16px;font-size:17px;font-weight:700;cursor:pointer}
+.tool.on{background:#ffe3f1;border-color:#ff5da2}
+#places{display:flex;align-items:center;gap:6px}
+.arrow{min-width:56px;height:56px;border-radius:50%;border:3px solid #ffd1e8;background:#fff5fa;font-size:26px;cursor:pointer;flex:0 0 auto}
+#chips{display:flex;gap:6px;overflow-x:auto;flex:1;padding:2px;scrollbar-width:none}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;min-height:52px;padding:4px 12px;border-radius:16px;border:3px solid #eee;background:#fafafa;font-size:16px;font-weight:700;cursor:pointer}
+.chip.on{background:#d63384;color:#fff;border-color:#d63384}
+#panel{position:absolute;left:8px;right:8px;bottom:8px;max-height:52%;overflow-y:auto;background:#fffffff2;border:3px solid #ffd1e8;border-radius:22px;padding:10px;z-index:50;display:none;box-shadow:0 8px 24px #0004}
+#panel.open{display:block}
+#panel h3{margin:2px 0 8px;color:#d63384;font-size:19px}
+.row{display:flex;align-items:center;gap:6px;margin:6px 0;flex-wrap:wrap}
+.row b{min-width:86px;font-size:16px}
+.opt{min-width:52px;min-height:52px;border-radius:14px;border:3px solid #eee;background:#fff;font-size:22px;cursor:pointer;padding:2px 8px}
+.opt.on{border-color:#ff5da2;background:#ffeef7}
+.sw{width:48px;height:48px;border-radius:50%;border:3px solid #ddd;cursor:pointer}
+.sw.on{border-color:#d63384;transform:scale(1.12)}
+#toast{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#333d;color:#fff;padding:8px 18px;border-radius:20px;font-size:17px;font-weight:700;z-index:60;display:none;white-space:nowrap}
+@media (max-height:500px){.char{width:82px;height:118px}.obj{font-size:42px}#placeName{font-size:17px}.tbtn{min-width:46px;height:46px}.tool{min-height:44px}.chip{min-height:44px}.arrow{min-width:48px;height:48px}#marker{display:none}}
+</style>
+</head>
+<body>
+<div id="app">
+ <div id="top">
+  <button class="tbtn" id="soundBtn" aria-label="קול">🔊</button>
+  <div id="placeName"></div>
+  <div id="marker">הבית הקטן שלי · גרסה 1 · בית, חצר, גינה וחוף</div>
+ </div>
+ <div id="stage"><div id="bg"></div><div id="floor"></div><div id="toast"></div>
+  <div id="panel"></div>
+ </div>
+ <div id="nav">
+  <div id="tools">
+   <button class="tool" id="addChar">➕ דמות</button>
+   <button class="tool" id="wardBtn">👗 בגדים</button>
+   <button class="tool" id="roomBtn">🎨 חדר</button>
+   <button class="tool" id="danceBtn">💃 ריקוד</button>
+   <button class="tool" id="giftBtn">🎁 מתנה</button>
+   <button class="tool" id="waterBtn" style="display:none">💧 להשקות</button>
+  </div>
+  <div id="places">
+   <button class="arrow" id="prevBtn" aria-label="הקודם">▶</button>
+   <div id="chips"></div>
+   <button class="arrow" id="nextBtn" aria-label="הבא">◀</button>
+  </div>
+ </div>
+</div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const PLACES=[
+ {id:"living",name:"🛋️ סלון",wall:"#ffe8f3",floor:"#e8b98a",indoor:1,decor:[["🪟",6,8,64],["🖼️",70,10,54],["🛋️",34,52,110],["📺",74,42,70],["🪴",88,58,54],["🧸",10,62,54]]},
+ {id:"kitchen",name:"🍳 מטבח",wall:"#e6f7ff",floor:"#cfd8dc",indoor:1,decor:[["🪟",8,8,60],["🧊",82,34,86],["🍳",44,44,64],["🪑",16,60,60],["🍽️",58,62,54]]},
+ {id:"bedroom",name:"🛏️ חדר שינה",wall:"#efe6ff",floor:"#d7b8e8",indoor:1,decor:[["🪟",70,8,60],["🛏️",30,54,120],["🧸",84,60,56],["🪞",8,34,64],["🌙",44,10,46]]},
+ {id:"bath",name:"🛁 חדר רחצה",wall:"#e0f7f4",floor:"#a8dadc",indoor:1,decor:[["🛁",34,56,120],["🚿",84,26,70],["🪞",10,26,60],["🦆",62,66,44]]},
+ {id:"yard",name:"🌻 חצר",wall:"linear-gradient(#aee7ff,#e8fbff)",floor:"#8ed081",decor:[["☀️",84,6,62],["🏠",4,18,84],["🌳",78,30,96],["🦋",40,16,40]]},
+ {id:"play",name:"🎠 גינת ילדים",wall:"linear-gradient(#bdeaff,#fff7d6)",floor:"#a5dd8f",decor:[["☀️",6,6,58],["🌳",86,22,84]],equip:[["swing","נדנדה",16,44,"🛝"],["slide","מגלשה",44,40,"🛝"],["seesaw","נדנדת מאזניים",70,58,"⚖️"],["tramp","טרמפולינה",86,66,"⭕"]]},
+ {id:"beach",name:"🏖️ חוף ים",wall:"linear-gradient(#8fdcff,#dff9ff)",floor:"#ffe3a3",decor:[["☀️",84,6,66],["🌊",0,44,90],["🌊",30,48,90],["🌊",62,44,90],["⛱️",14,52,84],["🐚",78,78,42]]},
+ {id:"bakery",name:"🧁 מאפייה",wall:"#fff0e0",floor:"#e8c39e",indoor:1,decor:[["🧁",10,14,54],["🍰",76,14,60],["🪟",42,10,64],["🪑",14,62,56],["🪑",80,62,56]]},
+ {id:"school",name:"🏫 כיתה",wall:"#eaf6e0",floor:"#d9c7a7",indoor:1,decor:[["🧑‍🏫",44,18,70],["📚",8,20,58],["🎨",82,20,54],["🪑",18,62,56],["🪑",74,62,56]]}
+];
+/* playground equipment visuals drawn as big emoji frames */
+const EQUIP_ICON={swing:"🪁",slide:"🛝",seesaw:"⚖️",tramp:"⭕"};
+const FOODS=["🍎","🍌","🍓","🍰","🍦","🍕","🍪","🥐","🍇","🧁"];
+const DEF_OBJ={
+ living:[["🧸",22,70],["⚽",66,78],["📚",48,74]],
+ kitchen:[["🍎",30,66],["🍰",52,66],["🍕",72,70],["🥛",40,78]],
+ bedroom:[["🧸",60,72],["📖",30,76],["🥿",78,80]],
+ bath:[["🦆",30,72],["🧴",66,70],["🪥",80,78]],
+ yard:[["🌱",18,72,"plant"],["🌱",38,78,"plant"],["🌱",58,72,"plant"],["🪴",76,76,"plant"],["⚽",88,82]],
+ play:[["⚽",30,82],["🪁",62,78]],
+ beach:[["🪣",30,76],["🏐",56,80],["🍦",76,72],["🛟",44,62]],
+ bakery:[["🧁",30,66],["🍰",50,66],["🥐",70,70],["🍪",40,80]],
+ school:[["✏️",30,70],["🎒",56,72],["🍎",76,70]]
+};
+const SKINS=["#ffdfc4","#f1c27d","#e0ac69","#8d5524","#ffdbac"];
+const HAIR_C=["#5b3a1e","#1c1c1c","#f2d16b","#e07b39","#ff5da2","#7b61ff","#39c2d7"];
+const OUT_C=["#ff5da2","#7b61ff","#39c2d7","#ffb703","#06d6a0","#ef476f","#118ab2","#f78c6b"];
+const WALLS=["#ffe8f3","#e6f7ff","#efe6ff","#e0f7f4","#fff0e0","#eaf6e0","#fff7d6","#ffd6d6"];
+const FLOORS=["#e8b98a","#cfd8dc","#d7b8e8","#a8dadc","#e8c39e","#d9c7a7","#f4a7b9","#a5dd8f"];
+let S;
+function defState(){return{place:"living",sound:true,sel:0,water:false,
+ chars:[
+  {place:"living",x:30,y:52,skin:0,hair:0,hairC:0,out:0,outC:0,hat:0,jewel:1,face:0,dance:false,play:""},
+  {place:"living",x:58,y:54,skin:1,hair:1,hairC:2,out:1,outC:2,hat:1,jewel:0,face:1,dance:false,play:""},
+  {place:"yard",x:44,y:54,skin:2,hair:2,hairC:1,out:2,outC:4,hat:2,jewel:2,face:0,dance:false,play:""},
+  {place:"beach",x:50,y:54,skin:0,hair:3,hairC:4,out:3,outC:5,hat:3,jewel:3,face:2,dance:false,play:""}],
+ objs:{},rooms:{},unlocked:[],nextGiftAt:0,easy:false};}
+function load(){try{const r=localStorage.getItem("myLittleWorldV1");S=r?JSON.parse(r):defState();if(!S.chars)S=defState();}catch(e){S=defState();}
+ PLACES.forEach(p=>{if(!S.objs[p.id])S.objs[p.id]=(DEF_OBJ[p.id]||[]).map((o,i)=>({e:o[0],x:o[1],y:o[2],kind:o[3]||"",stage:0,fruit:false}));
+  if(!S.unlocked)S.unlocked=[];if(S.nextGiftAt===undefined)S.nextGiftAt=0;if(!S.rooms[p.id])S.rooms[p.id]={wall:p.wall,floor:p.floor};});}
+function save(){try{localStorage.setItem("myLittleWorldV1",JSON.stringify(S));}catch(e){}}
+let AC=null;
+function beep(f){if(!S.sound)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();
+ const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f||660;o.type="sine";g.gain.setValueAtTime(.12,AC.currentTime);
+ g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+.25);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+.26);}catch(e){}}
+function toast(t){const el=$("toast");el.textContent=t;el.style.display="block";clearTimeout(el._t);el._t=setTimeout(()=>el.style.display="none",1800);}
+function fx(x,y,e,cls){const d=document.createElement("div");d.className="fx "+(cls||"");d.textContent=e;d.style.left=x+"%";d.style.top=y+"%";$("stage").appendChild(d);setTimeout(()=>d.remove(),1050);}
+function charSVG(c){
+ const skin=SKINS[c.skin],hc=HAIR_C[c.hairC],oc=OUT_C[c.outC];
+ const hair=[`<path d="M22 34 Q20 6 52 6 Q84 6 82 34 L86 78 Q74 84 72 60 L72 36 Q52 24 32 36 L32 60 Q30 84 18 78Z" fill="${hc}"/>`,
+ `<circle cx="52" cy="26" r="27" fill="${hc}"/><circle cx="28" cy="14" r="12" fill="${hc}"/><circle cx="76" cy="14" r="12" fill="${hc}"/>`,
+ `<path d="M24 36 Q26 8 52 8 Q78 8 80 36 Q66 22 52 24 Q38 22 24 36Z" fill="${hc}"/><circle cx="80" cy="30" r="10" fill="${hc}"/>`,
+ `<path d="M24 38 Q28 10 52 10 Q76 10 80 38 L74 40 Q70 24 52 24 Q34 24 30 40Z" fill="${hc}"/>` ,`<circle cx="30" cy="30" r="16" fill="${hc}"/><circle cx="52" cy="18" r="17" fill="${hc}"/><circle cx="74" cy="30" r="16" fill="${hc}"/>`][c.hair%5];
+ const hat=["",`<path d="M24 24 Q52 -6 80 24 L88 30 L16 30Z" fill="#ffb703"/><circle cx="52" cy="4" r="8" fill="#ff5da2"/>`,
+ `<path d="M26 22 L38 2 L52 18 L66 2 L78 22Z" fill="#ffd60a" stroke="#e0a800" stroke-width="2"/><circle cx="52" cy="14" r="5" fill="#ef476f"/>`,
+ `<ellipse cx="52" cy="22" rx="38" ry="9" fill="#f4a7b9"/><path d="M32 22 Q36 2 52 2 Q68 2 72 22Z" fill="#ff8fab"/>`,
+ `<circle cx="34" cy="16" r="9" fill="#ff5da2"/><circle cx="70" cy="16" r="9" fill="#ff5da2"/><path d="M34 16 Q52 4 70 16" stroke="#ff5da2" stroke-width="6" fill="none"/>` ,`<path d="M28 20 L40 0 L52 14 L64 0 L76 20Z" fill="#ffd60a" stroke="#ff8fab" stroke-width="3"/><circle cx="52" cy="10" r="6" fill="#39c2d7"/>`][c.hat%6];
+ const jewel=["",`<circle cx="52" cy="66" r="7" fill="#ffd60a" stroke="#e0a800" stroke-width="2"/><path d="M40 54 Q52 66 64 54" stroke="#ffd60a" stroke-width="3" fill="none"/>`,
+ `<path d="M40 54 Q52 68 64 54" stroke="#fff" stroke-width="5" stroke-dasharray="1 7" stroke-linecap="round" fill="none"/>`,
+ `<circle cx="26" cy="44" r="5" fill="#ffd60a"/><circle cx="78" cy="44" r="5" fill="#ffd60a"/>`,
+ `<path d="M30 92 Q52 104 74 92" stroke="#ffd60a" stroke-width="5" fill="none"/><circle cx="52" cy="100" r="6" fill="#ef476f"/>` ,`<path d="M38 54 Q52 72 66 54" stroke="#ff5da2" stroke-width="4" fill="none"/><path d="M52 62 l4 8 -8 0Z" fill="#39c2d7"/>`][c.jewel%6];
+ const face=[`<circle cx="42" cy="40" r="3.5" fill="#333"/><circle cx="62" cy="40" r="3.5" fill="#333"/><path d="M44 50 Q52 57 60 50" stroke="#c44" stroke-width="3" fill="none" stroke-linecap="round"/>`,
+ `<path d="M37 40 Q42 35 47 40M57 40 Q62 35 67 40" stroke="#333" stroke-width="3" fill="none" stroke-linecap="round"/><ellipse cx="52" cy="52" rx="6" ry="7" fill="#c44"/>`,
+ `<circle cx="42" cy="40" r="3.5" fill="#333"/><path d="M57 40 Q62 35 67 40" stroke="#333" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M43 50 Q53 59 62 49" stroke="#c44" stroke-width="3" fill="none" stroke-linecap="round"/>`,
+ `<circle cx="42" cy="40" r="4" fill="#333"/><circle cx="62" cy="40" r="4" fill="#333"/><circle cx="52" cy="52" r="5" fill="#c44"/>`][c.face%4];
+ const outfit=[`<path d="M34 62 L70 62 L84 112 L20 112Z" fill="${oc}"/><circle cx="52" cy="88" r="9" fill="#fff8"/>`,
+ `<rect x="32" y="60" width="40" height="36" rx="10" fill="${oc}"/><rect x="34" y="96" width="15" height="34" rx="6" fill="#4361ee"/><rect x="55" y="96" width="15" height="34" rx="6" fill="#4361ee"/>`,
+ `<path d="M34 62 L70 62 L78 96 L26 96Z" fill="${oc}"/><path d="M26 96 L78 96 L84 112 L20 112Z" fill="#fff"/><circle cx="42" cy="78" r="5" fill="#ffd60a"/><circle cx="62" cy="84" r="5" fill="#ffd60a"/>`,
+ `<rect x="30" y="60" width="44" height="52" rx="12" fill="${oc}"/><path d="M30 84 L74 84" stroke="#fff" stroke-width="7"/><circle cx="52" cy="72" r="7" fill="#ffd60a"/>` ,`<path d="M34 62 L70 62 L86 114 L18 114Z" fill="#ff8fab"/><path d="M26 92 Q52 78 78 92 L82 106 Q52 92 22 106Z" fill="#ffd60a"/><circle cx="52" cy="76" r="8" fill="#fff"/>`][c.out%5];
+ return `<svg viewBox="0 0 104 150"><ellipse cx="52" cy="144" rx="30" ry="6" fill="#0003"/>
+ <rect x="38" y="112" width="11" height="26" rx="5" fill="${skin}"/><rect x="55" y="112" width="11" height="26" rx="5" fill="${skin}"/>
+ <ellipse cx="42" cy="140" rx="10" ry="5" fill="#333"/><ellipse cx="62" cy="140" rx="10" ry="5" fill="#333"/>
+ <path d="M34 68 Q14 84 18 104" stroke="${skin}" stroke-width="11" fill="none" stroke-linecap="round"/>
+ <path d="M70 68 Q90 84 86 104" stroke="${skin}" stroke-width="11" fill="none" stroke-linecap="round"/>
+ ${outfit}<circle cx="52" cy="38" r="27" fill="${skin}"/>
+ <circle cx="34" cy="48" r="6" fill="#ffb3c6" opacity=".8"/><circle cx="70" cy="48" r="6" fill="#ffb3c6" opacity=".8"/>
+ ${face}${hair}${hat}${jewel}</svg>`;
+}
+function place(){return PLACES.find(p=>p.id===S.place)||PLACES[0];}
+function render(){
+ const p=place(),stage=$("stage");
+ stage.querySelectorAll(".ent,.decor").forEach(e=>e.remove());
+ $("placeName").textContent=p.name;
+ const room=S.rooms[p.id];
+ $("bg").style.background=p.indoor?room.wall:p.wall;
+ $("floor").style.background=p.indoor?room.floor:p.floor;
+ $("soundBtn").textContent=S.sound?"🔊":"🔇";
+ $("waterBtn").style.display=(p.id==="yard")?"":"none";
+ $("waterBtn").classList.toggle("on",!!S.water);
+ document.querySelectorAll(".chip").forEach(ch=>ch.classList.toggle("on",ch.dataset.id===p.id));
+ (p.decor||[]).forEach(d=>{const el=document.createElement("div");el.className="decor";el.textContent=d[0];
+  el.style.left=d[1]+"%";el.style.top=d[2]+"%";el.style.fontSize=d[3]+"px";stage.appendChild(el);});
+ if(p.equip)p.equip.forEach(eq=>{const el=document.createElement("div");el.className="decor";el.textContent=EQUIP_ICON[eq[0]];
+  el.style.left=(eq[2]-4)+"%";el.style.top=(eq[3]-16)+"%";el.style.fontSize="86px";el.title=eq[1];stage.appendChild(el);
+  const lb=document.createElement("div");lb.className="decor";lb.textContent=eq[1];lb.style.left=(eq[2]-4)+"%";lb.style.top=(eq[3]+16)+"%";
+  lb.style.fontSize="15px";lb.style.fontWeight="800";lb.style.color="#555";stage.appendChild(lb);});
+ (S.objs[p.id]||[]).forEach((o,i)=>{const el=document.createElement("div");el.className="ent obj";
+  el.textContent=o.kind==="plant"?["🌱","🌿","🌸","🌻"][Math.min(3,o.stage)]+(o.fruit?"🍎":""):o.e;
+  el.style.left=o.x+"%";el.style.top=o.y+"%";el.dataset.type="obj";el.dataset.i=i;stage.appendChild(el);});
+ S.chars.forEach((c,i)=>{if(c.place!==p.id)return;const el=document.createElement("div");
+  el.className="ent char"+(i===S.sel?" sel":"")+(c.dance?" dancing":"")+(c.play?" play-"+c.play:"");
+  el.innerHTML=charSVG(c);el.style.left=c.x+"%";el.style.top=c.y+"%";el.dataset.type="char";el.dataset.i=i;stage.appendChild(el);});
+ save();
+}
+/* drag with tap threshold */
+let drag=null;
+$("stage").addEventListener("pointerdown",e=>{
+ if(e.target.closest("#panel"))return;
+ const el=e.target.closest(".ent");if(!el)return;
+ const r=$("stage").getBoundingClientRect();
+ drag={el,type:el.dataset.type,i:+el.dataset.i,sx:e.clientX,sy:e.clientY,moved:false,
+  ox:parseFloat(el.style.left),oy:parseFloat(el.style.top),w:r.width,h:r.height};
+ el.setPointerCapture&&e.pointerId!==undefined&&el.setPointerCapture(e.pointerId);
+ el.style.zIndex=20;e.preventDefault();
+});
+$("stage").addEventListener("pointermove",e=>{
+ if(!drag)return;const dx=e.clientX-drag.sx,dy=e.clientY-drag.sy;
+ if(Math.hypot(dx,dy)>9)drag.moved=true;
+ if(!drag.moved)return;
+ const nx=Math.max(0,Math.min(88,drag.ox+dx/drag.w*100)),ny=Math.max(2,Math.min(82,drag.oy+dy/drag.h*100));
+ drag.el.style.left=nx+"%";drag.el.style.top=ny+"%";drag.nx=nx;drag.ny=ny;
+});
+$("stage").addEventListener("pointerup",e=>{
+ if(!drag)return;const d=drag;drag=null;d.el.style.zIndex=5;
+ if(d.moved){
+   if(d.type==="char"){const c=S.chars[d.i];c.x=d.nx;c.y=d.ny;c.play="";
+     const p=place();if(p.equip){for(const eq of p.equip){if(Math.hypot(c.x-eq[2],c.y-eq[3])<17){c.play=eq[0];c.x=eq[2]-5;c.y=eq[3]-8;toast(eq[1]+"! 🎉");beep(880);break;}}}}
+   else{const o=S.objs[S.place][d.i];o.x=d.nx;o.y=d.ny;}
+   beep(520);render();return;
+ }
+ /* tap */
+ if(d.type==="char"){S.sel=d.i;beep(700);render();openWardrobe();}
+ else tapObj(d.i);
+});
+function tapObj(i){const o=S.objs[S.place][i];if(!o)return;
+ if(o.kind==="plant"){
+   if(o.fruit){o.fruit=false;fx(o.x,o.y-6,"😋");toast("טעים! 🍎");beep(990);}
+   else{o.stage=Math.min(3,o.stage+1);if(o.stage>=3)o.fruit=true;
+     fx(o.x,o.y-8,"💧","drop");fx(o.x+4,o.y-4,"✨");
+     toast(o.stage>=3?"צמח פרי! 🍎 לחצו עליו":"הפרח גדל! 🌸");beep(760);}
+   render();return;}
+ if(FOODS.includes(o.e)){fx(o.x,o.y-6,"😋");fx(o.x+5,o.y-2,"💗");toast("טעים!");beep(990);
+   const old=o.e;o.e="✨";render();setTimeout(()=>{o.e=old;render();},1600);return;}
+ fx(o.x,o.y-6,"💗");beep(660);
+}
+/* navigation */
+function go(id){S.place=id;S.water=false;closePanel();beep(600);render();
+ const ch=document.querySelector('.chip[data-id="'+id+'"]');ch&&ch.scrollIntoView({inline:"center",block:"nearest"});}
+function step(d){let i=PLACES.findIndex(p=>p.id===S.place);i=(i+d+PLACES.length)%PLACES.length;go(PLACES[i].id);}
+$("prevBtn").onclick=()=>step(-1);$("nextBtn").onclick=()=>step(1);
+PLACES.forEach(p=>{const b=document.createElement("button");b.className="chip";b.dataset.id=p.id;b.textContent=p.name;
+ b.onclick=()=>go(p.id);$("chips").appendChild(b);});
+$("soundBtn").onclick=()=>{S.sound=!S.sound;render();if(S.sound)beep(880);toast(S.sound?"קול דולק 🔊":"קול כבוי 🔇");};
+$("addChar").onclick=()=>{if(S.chars.length>=8){toast("מספיק דמויות 😊");return;}
+ S.chars.push({place:S.place,x:20+Math.random()*50,y:52,skin:Math.floor(Math.random()*5),hair:Math.floor(Math.random()*4),
+  hairC:Math.floor(Math.random()*7),out:Math.floor(Math.random()*4),outC:Math.floor(Math.random()*8),
+  hat:Math.floor(Math.random()*5),jewel:Math.floor(Math.random()*5),face:Math.floor(Math.random()*4),dance:false,play:""});
+ S.sel=S.chars.length-1;beep(880);toast("דמות חדשה! 🎉");render();};
+$("danceBtn").onclick=()=>{const c=S.chars[S.sel];if(!c)return;c.dance=!c.dance;beep(990);render();};
+$("waterBtn").onclick=()=>{S.water=!S.water;toast(S.water?"לחצו על פרח להשקות 💧":"");render();};
+function closePanel(){$("panel").className="";$("panel").innerHTML="";}
+function panel(html){const p=$("panel");p.innerHTML=html+'<div class="row"><button class="opt" onclick="closePanel()">✖ סגור</button></div>';p.className="open";}
+window.closePanel=closePanel;
+function cyc(key,n){const c=S.chars[S.sel];if(!c)return;c[key]=(c[key]+1)%n;beep(740);render();openWardrobe();}
+window.cyc=cyc;
+function swRow(label,key,colors){const c=S.chars[S.sel];return `<div class="row"><b>${label}</b>`+
+ colors.map((col,i)=>`<button class="sw ${c&&c[key]===i?"on":""}" style="background:${col}" onclick="setV('${key}',${i})" aria-label="${label} ${i+1}"></button>`).join("")+"</div>";}
+window.setV=(k,v)=>{const c=S.chars[S.sel];if(c){c[k]=v;beep(740);render();openWardrobe();}};
+window.removeChar=()=>{if(S.chars.length<=1){toast("צריך לפחות דמות אחת");return;}
+ S.chars.splice(S.sel,1);S.sel=0;closePanel();render();};
+function openWardrobe(){const c=S.chars[S.sel];if(!c){toast("לחצו על דמות קודם");return;}
+ if(c.place!==S.place){toast("לחצו על דמות במקום הזה");return;}
+ panel(`<h3>👗 הלבשה ותכשיטים</h3>
+ <div class="row"><b>שיער</b><button class="opt" onclick="cyc('hair',4+(S.unlocked.includes('hair')?1:0))">💇 החלף</button>
+ <b>בגדים</b><button class="opt" onclick="cyc('out',4+(S.unlocked.includes('out')?1:0))">👗 החלף</button></div>
+ <div class="row"><b>כובע</b><button class="opt" onclick="cyc('hat',5+(S.unlocked.includes('hat')?1:0))">🎩 החלף</button>
+ <b>תכשיט</b><button class="opt" onclick="cyc('jewel',5+(S.unlocked.includes('jewel')?1:0))">💎 החלף</button></div>
+ <div class="row"><b>הבעה</b><button class="opt" onclick="cyc('face',4)">😊 החלף</button>
+ <b>ריקוד</b><button class="opt" onclick="document.getElementById('danceBtn').click();openWardrobe()">💃</button></div>
+ ${swRow("צבע שיער","hairC",HAIR_C)}${swRow("צבע בגדים","outC",OUT_C)}${swRow("צבע עור","skin",SKINS)}
+ <div class="row"><button class="opt" onclick="removeChar()">🗑️ הסר דמות</button></div>`);}
+window.openWardrobe=openWardrobe;
+$("wardBtn").onclick=openWardrobe;
+$("roomBtn").onclick=()=>{const p=place();if(!p.indoor){toast("בחוץ אי אפשר לצבוע 😊");return;}
+ const r=S.rooms[p.id];
+ panel(`<h3>🎨 צבעי החדר</h3><div class="row"><b>קיר</b>`+
+  WALLS.map(w=>`<button class="sw ${r.wall===w?"on":""}" style="background:${w}" onclick="setRoom('wall','${w}')"></button>`).join("")+
+  `</div><div class="row"><b>רצפה</b>`+
+  FLOORS.map(w=>`<button class="sw ${r.floor===w?"on":""}" style="background:${w}" onclick="setRoom('floor','${w}')"></button>`).join("")+"</div>");};
+window.setRoom=(k,v)=>{S.rooms[S.place][k]=v;beep(740);render();$("roomBtn").click();};
+document.addEventListener("visibilitychange",()=>{document.body.classList.toggle("paused",document.hidden);if(document.hidden)save();});
+window.addEventListener("resize",()=>render());
+
+/* gift box with math */
+const GIFTS=[["hat","👑 כתר זהב"],["jewel","💎 שרשרת יהלום"],["out","👗 שמלת קשת"],["hair","💇 תסרוקת חדשה"],["toy","🧸 צעצוע חדש"]];
+let giftQ=null,giftStep=0;
+function makeQ(){const easy=S.easy;let a,b,ans,txt;
+ const kind=easy?Math.floor(Math.random()*2):Math.floor(Math.random()*4);
+ if(kind===0){a=2+Math.floor(Math.random()*(easy?18:70));b=2+Math.floor(Math.random()*(easy?18:40));ans=a+b;txt=a+" + "+b+" = ?";}
+ else if(kind===1){a=5+Math.floor(Math.random()*(easy?15:80));b=1+Math.floor(Math.random()*(a-1));ans=a-b;txt=a+" − "+b+" = ?";}
+ else if(kind===2){a=2+Math.floor(Math.random()*8);b=2+Math.floor(Math.random()*8);ans=a*b;txt=a+" × "+b+" = ?";}
+ else{a=3+Math.floor(Math.random()*40);ans=2+Math.floor(Math.random()*30);b=a+ans;txt=a+" + ? = "+b;}
+ let opts=[ans];while(opts.length<3){const d=ans+(Math.random()<.5?-1:1)*(1+Math.floor(Math.random()*9));if(d>=0&&!opts.includes(d))opts.push(d);}
+ opts.sort(()=>Math.random()-.5);return{txt,ans,opts};}
+function giftReady(){return Date.now()>=(S.nextGiftAt||0);}
+function updateGiftBtn(){const b=$("giftBtn");if(!b)return;
+ if(giftReady()){b.textContent="🎁 מתנה!";b.classList.add("on");}
+ else{const s=Math.max(0,Math.ceil((S.nextGiftAt-Date.now())/1000));b.textContent="🎁 "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0");b.classList.remove("on");}}
+function openGift(){if(!giftReady()){const s=Math.ceil((S.nextGiftAt-Date.now())/1000);toast("מתנה חדשה בעוד "+Math.ceil(s/60)+" דקות 🎁");return;}
+ giftStep=0;showQ();}
+function showQ(){giftQ=makeQ();
+ panel(`<h3>🎁 קופסת מתנה</h3><p style="font-size:18px">פתרו ${giftStep+1} מתוך 2 תרגילים והמתנה נפתחת!</p>
+ <div style="font-size:40px;font-weight:900;text-align:center;direction:ltr">${giftQ.txt}</div>
+ <div class="row" style="justify-content:center">${giftQ.opts.map(o=>`<button class="opt" style="min-width:84px;min-height:64px;font-size:28px" onclick="answerGift(${o})">${o}</button>`).join("")}</div>
+ <div class="row"><button class="opt" onclick="S.easy=!S.easy;save();showQ()">${S.easy?"😊 קל":"🧠 רגיל"} — החלף</button></div>
+ <div id="hint" style="font-size:17px;color:#d63384;font-weight:700"></div>`);}
+window.showQ=showQ;
+window.answerGift=v=>{if(v!==giftQ.ans){$("hint").textContent="כמעט! נסו שוב, בלי לחץ 💗 רמז: ספרו לאט או פרקו למספרים קלים.";beep(420);return;}
+ beep(990);giftStep++;if(giftStep<2){showQ();return;}
+ const next=GIFTS.find(g=>!S.unlocked.includes(g[0]));
+ if(next){S.unlocked.push(next[0]);
+   if(next[0]==="toy"){S.objs[S.place].push({e:"🧸",x:46,y:72,kind:"",stage:0,fruit:false});}
+   const c=S.chars[S.sel];if(c&&["hat","jewel","out","hair"].includes(next[0]))c[next[0]]={hat:5,jewel:5,out:4,hair:4}[next[0]];
+   panel(`<h3>🎉 המתנה נפתחה!</h3><div style="font-size:64px;text-align:center">🎁✨</div>
+   <p style="font-size:22px;font-weight:800;text-align:center">קיבלתם: ${next[1]}</p>
+   <p style="text-align:center">הפריט נוסף לארון ונשמר. לחצו על הדמות כדי לראות!</p>`);
+ }else panel(`<h3>🎉 כל המתנות נפתחו!</h3><div style="font-size:64px;text-align:center">🏆</div><p style="text-align:center;font-size:20px">כל הכבוד! כל הפריטים בארון.</p>`);
+ S.nextGiftAt=Date.now()+3*60*1000;fx(46,30,"🎉");fx(54,26,"✨");save();render();updateGiftBtn();};
+$("giftBtn").onclick=openGift;
+load();render();updateGiftBtn();setInterval(()=>{if(!document.hidden)updateGiftBtn();},15000);
+</script>
+</body>
+</html>
