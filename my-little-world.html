@@ -192,10 +192,42 @@ function load(){S=defState();
  PLACES.forEach(p=>{if(!S.objs[p.id])S.objs[p.id]=(DEF_OBJ[p.id]||[]).map(o=>({s:o[0],x:o[1],y:o[2],w:o[3]||84,kind:o[4]||"",stage:0,fruit:false}));
   if(!S.rooms[p.id])S.rooms[p.id]={wall:"transparent",floor:"transparent"};});}
 function save(){try{localStorage.setItem("myLittleWorldV2",JSON.stringify(S));}catch(e){}}
-let AC=null;
-function beep(f){if(!S.sound)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==="suspended")AC.resume();
- const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f||660;o.type="sine";g.gain.setValueAtTime(.12,AC.currentTime);
- g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+.25);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+.26);}catch(e){}}
+let AC=null,master=null,musicTimer=null,musicStep=0;
+function audio(){try{
+ if(!AC){AC=new(window.AudioContext||window.webkitAudioContext)();
+  master=AC.createGain();master.gain.value=.5;master.connect(AC.destination);}
+ if(AC.state==="suspended")AC.resume();
+ return AC;}catch(e){return null;}}
+function tone(f,t0,dur,vol,type){if(!S.sound||!audio())return;
+ const o=AC.createOscillator(),g=AC.createGain(),s=AC.currentTime+(t0||0);
+ o.frequency.setValueAtTime(f,s);o.type=type||"sine";
+ g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(vol||.08,s+.02);
+ g.gain.exponentialRampToValueAtTime(.0001,s+(dur||.3));
+ o.connect(g);g.connect(master);o.start(s);o.stop(s+(dur||.3)+.05);}
+function beep(f){tone(f||660,0,.25,.09);}
+function sfx(name){if(!S.sound)return;
+ if(name==="pop"){tone(520,0,.12,.1,"triangle");tone(780,.06,.14,.08,"triangle");}
+ else if(name==="giggle"){[880,1046,880,1174].forEach((f,i)=>tone(f,i*.09,.14,.07,"triangle"));}
+ else if(name==="eat"){tone(300,0,.1,.1,"square");tone(240,.13,.1,.09,"square");tone(360,.26,.14,.08,"triangle");}
+ else if(name==="dance"){[523,659,784,1046,784,659].forEach((f,i)=>tone(f,i*.13,.2,.07,"triangle"));}
+ else if(name==="water"){[900,760,620,500].forEach((f,i)=>tone(f,i*.1,.22,.05));}
+ else if(name==="splash"){tone(420,0,.3,.07);tone(640,.08,.3,.06);tone(880,.16,.34,.05);}
+ else if(name==="sparkle"){[1318,1568,2093,2637].forEach((f,i)=>tone(f,i*.08,.3,.06));}
+ else if(name==="sleep"){tone(392,0,.5,.06);tone(330,.35,.6,.05);}
+ else if(name==="meow"){tone(700,0,.18,.07,"triangle");tone(920,.1,.22,.06,"triangle");}
+ else if(name==="bark"){tone(220,0,.1,.1,"square");tone(220,.16,.1,.1,"square");}
+ else beep(660);}
+/* gentle music-box loop: C major lullaby-ish, very low volume */
+const MELODY=[523,659,784,659,880,784,659,587,523,659,784,1046,880,784,659,587,
+ 659,784,880,784,1046,880,784,659,587,659,523,0,523,0,392,0];
+function musicTick(){if(!S.sound||document.hidden)return;
+ const f=MELODY[musicStep%MELODY.length];musicStep++;
+ if(f)tone(f,0,.55,.028,"triangle");
+ if(musicStep%4===0)tone(262,0,.9,.016);}
+function startMusic(){if(musicTimer||!S.sound)return;audio();
+ musicTimer=setInterval(musicTick,430);}
+function stopMusic(){if(musicTimer){clearInterval(musicTimer);musicTimer=null;}}
+document.addEventListener("pointerdown",function once(){if(S.sound){audio();startMusic();}},{once:true});
 function toast(t){const el=$("toast");el.textContent=t;el.style.display="block";clearTimeout(el._t);el._t=setTimeout(()=>el.style.display="none",1900);}
 function fx(x,y,e,cls){const d=document.createElement("div");d.className="fx "+(cls||"");d.textContent=e;d.style.left=x+"%";d.style.top=y+"%";$("stage").appendChild(d);setTimeout(()=>d.remove(),1050);}
 function place(){return PLACES.find(p=>p.id===S.place)||PLACES[0];}
@@ -256,45 +288,45 @@ $("stage").addEventListener("pointerup",e=>{
      const p=place();let snapped=false;
      if(p.equip){for(const eq of p.equip){if(Math.hypot(c.x-eq[2],c.y-eq[3])<18){c.play=eq[0];c.x=eq[2]-6;c.y=eq[3]-10;
        if(POSES[c.kind]&&POSES[c.kind][eq[0]])c.pose=eq[0];
-       toast(eq[1]+"! 🎉");beep(880);snapped=true;break;}}}
+       toast(eq[1]+"! 🎉");sfx(eq[0]==="tramp"?"giggle":"pop");snapped=true;break;}}}
      if(!snapped){for(const o of (S.objs[S.place]||[])){
        if(Math.hypot(c.x-o.x,c.y-o.y)<16){
-         if(o.s==="bed"||o.s==="bunk"){c.pose="sleep";toast("לילה טוב 🌙");beep(660);break;}
+         if(o.s==="bed"||o.s==="bunk"){c.pose="sleep";toast("לילה טוב 🌙");sfx("sleep");break;}
          if(["chairPink","chairYellow","armchair","sofa","bench"].includes(o.s)){c.pose="chair";toast("יושבים 🪑");beep(660);break;}
        }}}}
    else{const o=S.objs[S.place][d.i];o.x=d.nx;o.y=d.ny;}
    beep(520);render();return;
  }
- if(d.type==="char"){S.sel=d.i;beep(700);render();openWardrobe();}
+ if(d.type==="char"){S.sel=d.i;const k=S.chars[d.i].kind;sfx(k==="cat"?"meow":k==="dog"?"bark":"giggle");render();openWardrobe();}
  else tapObj(d.i);
 });
 function tapObj(i){const o=S.objs[S.place][i];if(!o)return;
  if(o.kind==="plant"){
-   if(o.fruit){o.fruit=false;fx(o.x,o.y-6,"😋");toast("טעים! 🍎");beep(990);}
+   if(o.fruit){o.fruit=false;fx(o.x,o.y-6,"😋");toast("טעים! 🍎");sfx("eat");}
    else{o.stage=Math.min(3,o.stage+1);if(o.stage>=3)o.fruit=true;setPose(S.chars[S.sel],"water",2600);
      fx(o.x,o.y-8,"💧","drop");fx(o.x+4,o.y-4,"✨");
-     toast(o.stage>=3?"צמח פרי! 🍎 לחצו עליו":"הפרח גדל! 🌸");beep(760);}
+     toast(o.stage>=3?"צמח פרי! 🍎 לחצו עליו":"הפרח גדל! 🌸");sfx("water");}
    render();return;}
  if(o.s==="watering"){toast("לחצו על פרח להשקות 💧");beep(760);setPose(S.chars[S.sel],"water",2600);return;}
- if(o.s==="bucket"){setPose(S.chars[S.sel],"sand",3200);fx(o.x,o.y-6,"🏖️");beep(760);return;}
- if(FOODS.includes(o.s)){setPose(S.chars[S.sel],"eat",2800);fx(o.x,o.y-6,"😋");fx(o.x+5,o.y-2,"💗");toast("טעים!");beep(990);
+ if(o.s==="bucket"){setPose(S.chars[S.sel],"sand",3200);fx(o.x,o.y-6,"🏖️");sfx("splash");return;}
+ if(FOODS.includes(o.s)){setPose(S.chars[S.sel],"eat",2800);fx(o.x,o.y-6,"😋");fx(o.x+5,o.y-2,"💗");toast("טעים!");sfx("eat");
    const el=document.querySelector(`.ent[data-type="obj"][data-i="${i}"]`);
    if(el){el.style.opacity=".15";setTimeout(()=>{el.style.opacity="1";},1500);}return;}
  fx(o.x,o.y-6,"💗");beep(660);
 }
-function go(id){S.place=id;S.water=false;closePanel();beep(600);render();
+function go(id){S.place=id;S.water=false;closePanel();if(id==="pool"||id==="beach")sfx("splash");else beep(600);render();
  const ch=document.querySelector('.chip[data-id="'+id+'"]');ch&&ch.scrollIntoView({inline:"center",block:"nearest"});}
 function step(d){let i=PLACES.findIndex(p=>p.id===S.place);i=(i+d+PLACES.length)%PLACES.length;go(PLACES[i].id);}
 $("prevBtn").onclick=()=>step(-1);$("nextBtn").onclick=()=>step(1);
 PLACES.forEach(p=>{const b=document.createElement("button");b.className="chip";b.dataset.id=p.id;b.textContent=p.name;
  b.onclick=()=>go(p.id);$("chips").appendChild(b);});
-$("soundBtn").onclick=()=>{S.sound=!S.sound;render();if(S.sound)beep(880);toast(S.sound?"קול דולק 🔊":"קול כבוי 🔇");};
+$("soundBtn").onclick=()=>{S.sound=!S.sound;render();if(S.sound){audio();startMusic();sfx("sparkle");}else stopMusic();toast(S.sound?"קול ומוזיקה דולקים 🔊":"קול כבוי 🔇");};
 $("addChar").onclick=()=>{if(S.chars.length>=8){toast("מספיק דמויות 😊");return;}
  const used=S.chars.map(c=>c.kind);
  const kind=Object.keys(KINDS).find(k=>!used.includes(k))||"ariel";
  S.chars.push({kind,place:S.place,x:18+Math.random()*52,y:52,equip:{},dance:false,play:""});
  S.sel=S.chars.length-1;beep(880);toast(KINDS[kind][0]+" הצטרפה! 🎉");render();};
-$("danceBtn").onclick=()=>{const c=S.chars[S.sel];if(!c)return;c.dance=!c.dance;c.pose=c.dance&&POSES[c.kind]&&POSES[c.kind].dance?"dance":"";beep(990);render();};
+$("danceBtn").onclick=()=>{const c=S.chars[S.sel];if(!c)return;c.dance=!c.dance;c.pose=c.dance&&POSES[c.kind]&&POSES[c.kind].dance?"dance":"";if(c.dance)sfx("dance");render();};
 $("waterBtn").onclick=()=>{S.water=!S.water;toast(S.water?"לחצו על פרח להשקות 💧":"");render();};
 function closePanel(){$("panel").className="";$("panel").innerHTML="";}
 function panel(html){const p=$("panel");p.innerHTML=html+'<div class="row"><button class="opt" onclick="closePanel()">✖ סגור</button></div>';p.className="open";}
@@ -334,7 +366,7 @@ $("roomBtn").onclick=()=>{const p=place();if(!p.indoor){toast("בחוץ אי א�
   `</div><div class="row"><b>רצפה</b>`+
   FLOORS.map(w=>`<button class="sw ${r.floor===w?"on":""}" style="background:${w==="transparent"?"#fff":w}" onclick="setRoom('floor','${w}')">${w==="transparent"?"✖":""}</button>`).join("")+"</div>");};
 window.setRoom=(k,v)=>{S.rooms[S.place][k]=v;beep(740);render();$("roomBtn").click();};
-document.addEventListener("visibilitychange",()=>{document.body.classList.toggle("paused",document.hidden);if(document.hidden)save();});
+document.addEventListener("visibilitychange",()=>{document.body.classList.toggle("paused",document.hidden);if(document.hidden){save();stopMusic();if(AC&&AC.state==="running")AC.suspend();}else if(S.sound&&AC){AC.resume();startMusic();}});
 window.addEventListener("resize",()=>render());
 
 const GIFTS=[["crown","👑 כתר"],["dressPink","👗 שמלה ורודה"],["neckStar","⭐ שרשרת כוכב"],["hairClips","🌸 סיכות פרחים"],["teddy","🧸 דובי חדש"]];
@@ -362,7 +394,7 @@ function showQ(){giftQ=makeQ();
  <div id="hint" style="font-size:17px;color:#d63384;font-weight:700"></div>`);}
 window.showQ=showQ;
 window.answerGift=v=>{if(v!==giftQ.ans){$("hint").textContent="כמעט! נסו שוב, בלי לחץ 💗 רמז: ספרו לאט או פרקו למספרים קלים.";beep(420);return;}
- beep(990);giftStep++;if(giftStep<2){showQ();return;}
+ sfx("sparkle");giftStep++;if(giftStep<2){showQ();return;}
  const next=GIFTS.find(g=>!S.unlocked.includes(g[0]));
  if(next){S.unlocked.push(next[0]);
    if(next[0]==="teddy"){S.objs[S.place].push({s:"teddy",x:46,y:72,w:92,kind:"",stage:0,fruit:false});}
@@ -371,12 +403,12 @@ window.answerGift=v=>{if(v!==giftQ.ans){$("hint").textContent="כמעט! נסו 
    <p style="font-size:22px;font-weight:800;text-align:center">קיבלתם: ${next[1]}</p>
    <p style="text-align:center">הפריט נוסף לארון ונשמר. לחצו על הדמות כדי ללבוש!</p>`);
  }else panel(`<h3>🎉 כל המתנות נפתחו!</h3><div style="text-align:center">${img(SP.trophy,"","width:130px")}</div><p style="text-align:center;font-size:20px">כל הכבוד! כל הפריטים בארון.</p>`);
- S.nextGiftAt=Date.now()+3*60*1000;fx(46,30,"🎉");fx(54,26,"✨");save();render();updateGiftBtn();};
+ S.nextGiftAt=Date.now()+3*60*1000;sfx("sparkle");setTimeout(()=>sfx("giggle"),350);fx(46,30,"🎉");fx(54,26,"✨");save();render();updateGiftBtn();};
 $("giftBtn").onclick=openGift;
 const PETS=["bunny","hamster","turtle","fishbowl","parrot","pony","cow","chick","duck","butterfly2"];
 $("petBtn").onclick=()=>{const pet=PETS[Math.floor(Math.random()*PETS.length)];
  S.objs[S.place].push({s:pet,x:14+Math.random()*62,y:64+Math.random()*14,w:92,kind:"",stage:0,fruit:false});
- beep(880);toast("חיה חדשה! 🐾 גררו אותה");render();};
+ sfx("pop");toast("חיה חדשה! 🐾 גררו אותה");render();};
 load();render();updateGiftBtn();setInterval(()=>{if(!document.hidden)updateGiftBtn();},15000);
 </script>
 </body>
