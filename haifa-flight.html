@@ -34,7 +34,7 @@
 </head>
 <body>
 <div id="scene"></div>
-<div class="hud" id="marker">טיסה מעל חיפה · גרסה 1 · בסיס</div>
+<div class="hud" id="marker">טיסה מעל חיפה · גרסה 2 · העיר</div>
 <div class="hud" id="gauges"><b id="speed">0</b> km/h<br><span id="alt">0</span> m</div>
 <div class="hud" id="help">ג׳ויסטיק: הטיה וטיפוס · מצערת מימין · חצים/WASD · Q/E סבסוב · Shift/Ctrl מצערת</div>
 <div id="joy"><div id="joyLabel">היגוי</div><div id="joyKnob"></div></div>
@@ -46,7 +46,7 @@
 <script>
 "use strict";
 /* ============================================================
-   טיסה מעל חיפה — שלב 1: בסיס
+   טיסה מעל חיפה — שלב 3: חיפה
    מבנה הקוד (חשוב לשלבים הבאים):
    1) FLIGHT  — מודל הטיסה והשליטה. לא נוגעים בו בשלבי גרפיקה.
    2) WORLD   — בניית העולם (קרקע, ים, בניינים). זה מה שיוחלף בחיפה.
@@ -117,9 +117,10 @@ function stepFlight(plane, dt){
   var fwd = new THREE.Vector3(0,0,-1).applyQuaternion(plane.quaternion);
   plane.position.addScaledVector(fwd, FLIGHT.speedKmh / 3.6 * dt);
 
-  // Gentle floor: never crash, skim and lift
-  if(plane.position.y < 18){
-    plane.position.y = 18;
+  // Gentle floor over terrain (Carmel ridge included): never crash, skim and lift
+  var floorY = (typeof terrainHeight === "function" ? terrainHeight(plane.position.x, plane.position.z) : 0) + 18;
+  if(plane.position.y < floorY){
+    plane.position.y = floorY;
     var up = new THREE.Vector3(0,1,0).applyQuaternion(plane.quaternion);
     if(fwd.y < 0.05){
       var qLift = new THREE.Quaternion().setFromAxisAngle(right, -0.35 * dt);
@@ -130,75 +131,578 @@ function stepFlight(plane, dt){
 }
 function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
 
-/* ---------- 2) WORLD: קרקע, ים, בנייני קופסה, מטוס ---------- */
+/* ---------- 2) WORLD: חיפה מקוד (שלב 3) ----------
+   מטרים אמיתיים. x=מזרח, z=דרום (צפון הוא ‎-z), y=גובה.
+   חיפה הררית: רכס כרמל ~500 מ׳, מדרונות תלולים מהחוף והעיר התחתית
+   עד האוניברסיטה וסטלה מאריס, שכונות במדרגות גובה על המדרון. */
+
+/*PURE-START*/
+function clamp01(v){ return Math.max(0, Math.min(1, v)); }
+function sstep(a,b,v){ var t = clamp01((v-a)/(b-a)); return t*t*(3-2*t); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+function seededRand(seed){ return function(){ seed = (seed*1103515245 + 12345) % 2147483648; return seed/2147483648; }; }
+
+/* קו החוף המעוקל של מפרץ חיפה: x של החוף לפי z (דרום חיובי) */
+var COAST = [[-7000,3850],[-5500,3220],[-4500,2620],[-3000,1820],[-1800,920],[-800,350],[0,-150],[800,-450],[2000,-750],[3500,-1000],[5000,-1250],[7000,-1520]];
+function coastX(z){
+  if(z <= COAST[0][0]) return COAST[0][1];
+  for(var i=1;i<COAST.length;i++){
+    if(z <= COAST[i][0]){
+      var a=COAST[i-1], b=COAST[i];
+      return lerp(a[1], b[1], sstep(a[0], b[0], z));
+    }
+  }
+  return COAST[COAST.length-1][1];
+}
+function coastLength(){
+  var L=0, px=coastX(-6200), pz=-6200;
+  for(var z=-6000; z<=6200; z+=200){ var x=coastX(z); L+=Math.hypot(x-px,z-pz); px=x; pz=z; }
+  return L;
+}
+/* רעש קבוע לוואדיות וגבעות */
+function hash2(ix,iz){ var n = Math.sin(ix*127.1+iz*311.7)*43758.5453; return n-Math.floor(n); }
+function noise2(x,z){
+  var ix=Math.floor(x), iz=Math.floor(z), fx=x-ix, fz=z-iz;
+  var ux=fx*fx*(3-2*fx), uz=fz*fz*(3-2*fz);
+  return lerp(lerp(hash2(ix,iz),hash2(ix+1,iz),ux), lerp(hash2(ix,iz+1),hash2(ix+1,iz+1),ux), uz);
+}
+
+/* גובה קרקע: ים, מישור חוף/מפרץ, ואז כרמל תלול עד רכס ~520 מ׳ */
+function terrainHeight(x,z){
+  var cx = coastX(z), d = x - cx;
+  if(d < 0) return Math.max(-22, d*0.035);                 // קרקעית ים
+  var plain = 4 + Math.min(10, d*0.004);                   // מישור חוף ומפרץ
+  var mz = sstep(-1700,-350,z) * (1 - 0.25*sstep(5600,7000,z)); // ההר קיים מדרום לעיר התחתית
+  var t = clamp01((d-230)/2050);
+  var ridge = 500 * Math.pow(t*t*(3-2*t), 1.12) * mz;     // עלייה תלולה לרכס
+  var east = d > 3050 ? Math.min(130,(d-3050)*0.045)*mz : 0;    // ירידה מתונה מזרחה מהרכס
+  var wadi = 0;
+  if(mz > 0.05 && t > 0.03 && t < 0.98){
+    wadi = (noise2(x/620, z/620)-0.5)*70*mz*Math.sin(Math.PI*t)  // ואדיות חותכות מדרון
+         + (noise2(x/210+9, z/210)-0.5)*26*mz*Math.sin(Math.PI*t);
+  }
+  var h = plain + ridge - east + wadi;
+  /* שלוחת סטלה מאריס: ההר נוגע בים */
+  var sx = coastX(750)+380, sdx=x-sx, sdz=z-750;
+  h += 165*Math.exp(-(sdx*sdx+sdz*sdz)/(780*780));
+  /* גבעת הבהאיים/הדר: מדרון ברור מעל העיר התחתית */
+  var bx = coastX(-250)+1050, bdx=x-bx, bdz=z+250;
+  h += 28*Math.exp(-(bdx*bdx+bdz*bdz)/(950*950))*sstep(-1700,-350,z);
+  return h;
+}
+function terrainSlope(x,z){
+  var e=35;
+  return Math.hypot(terrainHeight(x+e,z)-terrainHeight(x-e,z), terrainHeight(x,z+e)-terrainHeight(x,z-e))/(2*e);
+}
+/* נקודה במרחק d מהחוף */
+function atCoast(d,z){ return { x: coastX(z)+d, z: z }; }
+
+/* ציוני דרך: מיקום במרחק מהחוף ו־z; הגובה נמדד מהקרקע */
+var LANDMARKS = {
+  samiOfer:   { d:560,  z:4300, r:340 },
+  hofCarmel:  { d:400,  z:3050, r:260 },
+  marina:     { d:-140, z:3650, r:300 },
+  stella:     { d:380,  z:750,  r:300 },
+  technion:   { d:1320, z:950,  r:420 },
+  university: { d:2280, z:2600, r:520 },
+  bahai:      { d:950, z:-250, r:560 },
+  sailTower:  { d:430,  z:-980, r:190 },
+  port:       { d:330,  z:-1850,r:950 },
+  refineries: { d:750,  z:-5450,r:650 },
+  merkazit:   { d:520,  z:-4320,r:330 },
+  airport:    { d:1250, z:-3950,r:750 }
+};
+function landmarkPos(name){ var L=LANDMARKS[name], p=atCoast(L.d,L.z); p.y=terrainHeight(p.x,p.z); return p; }
+
+/* כבישים: קווי מתאר על המדרון, סרפנטינות, כביש חוף, רשת עיר תחתית */
+function contourX(z, elev){
+  var lo=200, hi=3400;
+  for(var i=0;i<22;i++){ var mid=(lo+hi)/2; if(terrainHeight(coastX(z)+mid,z) < elev) lo=mid; else hi=mid; }
+  return coastX(z)+(lo+hi)/2;
+}
+function buildRoads(){
+  var roads=[]; // {pts:[[x,z]...], w:width, main:bool}
+  function line(pts,w,main){ roads.push({pts:pts,w:w,main:!!main}); }
+  var z, pts;
+  pts=[]; for(z=-6200;z<=6200;z+=200) pts.push([coastX(z)+155,z]); line(pts,27,true);      // כביש החוף
+  pts=[]; for(z=-500;z<=5800;z+=200) pts.push([coastX(z)+96,z]); line(pts,9,false);       // טיילת
+  [70,150,235,320,405].forEach(function(elev){                                            // כבישי קו־גובה על הכרמל
+    pts=[]; for(z=-250;z<=5400;z+=250) pts.push([contourX(z,elev),z]); line(pts,15,true);
+  });
+  [-150,1250,2650,4050].forEach(function(z0,ri){                                           // סרפנטינות מהחוף לרכס
+    pts=[]; var zz=z0;
+    for(var i=0;i<=9;i++){ pts.push([coastX(zz)+260+i*285, zz]); zz += (i%2? -1:1)*(430+((ri*137)%160)); }
+    line(pts,13,true);
+  });
+  [360,680,1020,1420].forEach(function(d){                                                 // עורקי עיר תחתית/הדר
+    pts=[]; for(z=-2300;z<=900;z+=200) pts.push([coastX(z)+d,z]); line(pts,17,d<700);
+  });
+  [-1950,-1350,-700,-80,560].forEach(function(zz){
+    pts=[]; for(var d=170;d<=2100;d+=200) pts.push([coastX(zz)+d,zz]); line(pts,16,zz>-1400);
+  });
+  pts=[]; for(z=-6100;z<=-1600;z+=250) pts.push([coastX(z)+620,z]); line(pts,20,true);    // כביש המפרץ
+  pts=[]; for(z=1800;z<=5600;z+=250) pts.push([coastX(z)+3300,z]); line(pts,16,false);    // דרך הרכס המזרחית
+  return roads;
+}
+var RIVER = [[coastX(-4680)-80,-4680],[coastX(-4680)+900,-4820],[coastX(-4680)+2100,-5050],[coastX(-4680)+3600,-5450]]; // קישון
+
+function sampleLine(pts, step){
+  var out=[];
+  for(var i=1;i<pts.length;i++){
+    var ax=pts[i-1][0],az=pts[i-1][1],bx=pts[i][0],bz=pts[i][1];
+    var len=Math.hypot(bx-ax,bz-az), n=Math.max(1,Math.round(len/step));
+    for(var j=0;j<n;j++) out.push([lerp(ax,bx,j/n), lerp(az,bz,j/n), Math.atan2(bz-az,bx-ax)]);
+  }
+  out.push([pts[pts.length-1][0], pts[pts.length-1][1], 0]);
+  return out;
+}
+
+/* יצירת העיר כולה, קבועה בכל טעינה */
+function generateCity(){
+  var rand = seededRand(20261231);
+  var roads = buildRoads();
+  /* אינדקס מרחבי של נקודות כביש/נהר לבדיקת "שום דבר לא על כביש" */
+  var cell=70, hash={};
+  function hashAdd(x,z,rad){
+    var k=Math.floor(x/cell)+","+Math.floor(z/cell);
+    (hash[k]=hash[k]||[]).push([x,z,rad]);
+  }
+  roads.forEach(function(r){ sampleLine(r.pts,22).forEach(function(p){ hashAdd(p[0],p[1],r.w/2); }); });
+  sampleLine(RIVER,26).forEach(function(p){ hashAdd(p[0],p[1],30); });
+  function clearOfRoads(x,z,margin){
+    var cx=Math.floor(x/cell), cz=Math.floor(z/cell);
+    for(var i=-1;i<=1;i++) for(var j=-1;j<=1;j++){
+      var arr=hash[(cx+i)+","+(cz+j)]; if(!arr) continue;
+      for(var n=0;n<arr.length;n++){
+        var dx=x-arr[n][0], dz=z-arr[n][1], rr=arr[n][2]+margin;
+        if(dx*dx+dz*dz < rr*rr) return false;
+      }
+    }
+    return true;
+  }
+  function roadDist(x,z){ /* למבחנים: מרחק משוער ממרכז כביש */
+    var best=1e9, cx=Math.floor(x/cell), cz=Math.floor(z/cell);
+    for(var i=-2;i<=2;i++) for(var j=-2;j<=2;j++){
+      var arr=hash[(cx+i)+","+(cz+j)]; if(!arr) continue;
+      for(var n=0;n<arr.length;n++) best=Math.min(best, Math.hypot(x-arr[n][0],z-arr[n][1]));
+    }
+    return best;
+  }
+  var excl = Object.keys(LANDMARKS).map(function(k){ var p=landmarkPos(k); return [p.x,p.z,LANDMARKS[k].r]; });
+  function clearOfLandmarks(x,z){
+    for(var i=0;i<excl.length;i++){ var dx=x-excl[i][0],dz=z-excl[i][1]; if(dx*dx+dz*dz<excl[i][2]*excl[i][2]) return false; }
+    return true;
+  }
+
+  var buildings=[], trees=[];
+  for(var gx=-200; gx<6800; gx+=58){
+    for(var gz=-6100; gz<6250; gz+=58){
+      var x=gx+(rand()-0.5)*30, z=gz+(rand()-0.5)*30;
+      var d=x-coastX(z); if(d<225) continue;                       // לא על חוף/טיילת/כביש חוף
+      var h=terrainHeight(x,z); if(h<2||h>478) continue;
+      if(terrainSlope(x,z)>0.62) continue;                        // לא על צוק
+      var downtown = (z>-2300&&z<800&&d<2300);
+      var slopeZone = (h>38&&h<445&&z>-500);
+      var south = (z>=800&&d<2600);
+      var bayPlain = (z<-1600);
+      var density = downtown?0.80 : slopeZone?0.62 : south?0.55 : bayPlain?0.20 : 0.34;
+      if(slopeZone && Math.sin(h/52)<-0.55) density*=0.25;        // מדרגות שכונה עם רצועות ירוק
+      if(rand()>density) continue;
+      if(!clearOfRoads(x,z,25)||!clearOfLandmarks(x,z)) continue;
+      var floors, w, dep;
+      if(bayPlain && d>500){ floors=1+Math.floor(rand()*2); w=44+rand()*46; dep=36+rand()*40; }       // מחסנים/תעשייה
+      else if(downtown){ floors=3+Math.floor(rand()*7); w=22+rand()*20; dep=22+rand()*20; }
+      else if(slopeZone){ floors=3+Math.floor(rand()*4); w=24+rand()*18; dep=22+rand()*16; }          // בלוקים 3–6 קומות
+      else { floors=3+Math.floor(rand()*6); w=24+rand()*22; dep=24+rand()*20; }
+      var bh=floors*3.1;
+      if(rand()<0.014 && (downtown||south)){ bh=42+rand()*52; w=30+rand()*14; dep=w; }                // מגדלים פזורים
+      var yaw=(rand()-0.5)*0.55 + (downtown?0.35:0);
+      var tone=rand();
+      buildings.push({x:x,z:z,y:h,w:w,d:dep,h:bh,yaw:yaw,tone:tone,downtown:downtown,floors:floors});
+    }
+  }
+  /* עצים: מדרונות ירוקים, גנים, לצד רחובות — לא על כביש ולא על חוף */
+  var tries=0;
+  while(trees.length<3600 && tries<26000){
+    tries++;
+    var tx=-100+rand()*6600, tz=-6000+rand()*12200, td=tx-coastX(tz);
+    if(td<125) continue;
+    var th=terrainHeight(tx,tz); if(th<2||th>500) continue;
+    var green = th>45&&tz>-700;
+    if(rand() > (green?0.85:0.30)) continue;
+    if(!clearOfRoads(tx,tz,4)||!clearOfLandmarks(tx,tz)) continue;
+    trees.push({x:tx,z:tz,y:th,s:0.75+rand()*0.9,tone:rand()});
+  }
+  return { roads:roads, buildings:buildings, trees:trees, clearOfRoads:clearOfRoads, roadDist:roadDist };
+}
+/*PURE-END*/
+
+var CITY = generateCity();
 var scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87b5d9);
-scene.fog = new THREE.Fog(0x9fc3e2, 2500, 14000);
-
-var camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, 0.5, 30000);
+scene.fog = new THREE.Fog(0x9fc3e2, 3200, 19000);
+var camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, 0.5, 42000);
 var renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 document.getElementById("scene").appendChild(renderer.domElement);
-
 scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x8a7f63, 0.95));
 var sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
-sun.position.set(-3000, 4000, 1500);
+sun.position.set(-4000, 5200, 1800);
 scene.add(sun);
 
-// Flat sea (west, x<0) and flat ground (east, x>0); coastline along x=0
-var sea = new THREE.Mesh(
-  new THREE.PlaneGeometry(16000, 24000),
-  new THREE.MeshLambertMaterial({ color: 0x1d6fa8 })
-);
-sea.rotation.x = -Math.PI/2; sea.position.set(-8000, 0, 0);
-scene.add(sea);
-
-var ground = new THREE.Mesh(
-  new THREE.PlaneGeometry(16000, 24000),
-  new THREE.MeshLambertMaterial({ color: 0x9aa86b })
-);
-ground.rotation.x = -Math.PI/2; ground.position.set(8000, 0.4, 0);
-scene.add(ground);
-
-var beach = new THREE.Mesh(
-  new THREE.PlaneGeometry(90, 24000),
-  new THREE.MeshLambertMaterial({ color: 0xe6d29a })
-);
-beach.rotation.x = -Math.PI/2; beach.position.set(20, 0.7, 0);
-scene.add(beach);
-
-// Box buildings on the land side, deterministic layout (same city every load)
-function seededRand(seed){ return function(){ seed = (seed*1103515245 + 12345) % 2147483648; return seed/2147483648; }; }
-var rand = seededRand(20261231);
-var boxGeo = new THREE.BoxGeometry(1,1,1);
-var palette = [0xf2ede2, 0xe8e0cf, 0xdfe6ea, 0xf5f0e6, 0xe3d5bd];
-var mats = palette.map(function(c){ return new THREE.MeshLambertMaterial({ color: c }); });
-for(var i=0;i<260;i++){
-  var w = 26 + rand()*46, d = 26 + rand()*46, h = 14 + rand()*rand()*130;
-  var b = new THREE.Mesh(boxGeo, mats[i % mats.length]);
-  b.scale.set(w, h, d);
-  b.position.set(260 + rand()*5200, h/2, -5200 + rand()*10400);
-  scene.add(b);
+var MAT = {
+  white: new THREE.MeshLambertMaterial({ color:0xf4efe4 }),
+  stone: new THREE.MeshLambertMaterial({ color:0xd9c6a3 }),
+  glass: new THREE.MeshLambertMaterial({ color:0x7fb2cc }),
+  darkGlass: new THREE.MeshLambertMaterial({ color:0x33566b }),
+  gold: new THREE.MeshLambertMaterial({ color:0xd9a83c }),
+  green: new THREE.MeshLambertMaterial({ color:0x3e7d3a }),
+  pitch: new THREE.MeshLambertMaterial({ color:0x2f9e44 }),
+  concrete: new THREE.MeshLambertMaterial({ color:0xb9bdc0 }),
+  asphalt: new THREE.MeshLambertMaterial({ color:0x3c4046 }),
+  sand: new THREE.MeshLambertMaterial({ color:0xe8d49c }),
+  rock: new THREE.MeshLambertMaterial({ color:0x8d8578 }),
+  red: new THREE.MeshLambertMaterial({ color:0xb03a30 }),
+  trunk: new THREE.MeshLambertMaterial({ color:0x6b4a2f })
+};
+var unitBox = new THREE.BoxGeometry(1,1,1);
+function box(mat,w,h,d,x,y,z,yaw,parent){
+  var m=new THREE.Mesh(unitBox,mat); m.scale.set(w,h,d); m.position.set(x,y,z);
+  if(yaw) m.rotation.y=yaw; (parent||scene).add(m); return m;
 }
-// A few taller towers near the coast
-for(var t=0;t<10;t++){
-  var th = 120 + rand()*80;
-  var tower = new THREE.Mesh(boxGeo, mats[t % mats.length]);
-  tower.scale.set(42, th, 42);
-  tower.position.set(420 + rand()*700, th/2, -2600 + rand()*5200);
-  scene.add(tower);
+function cyl(mat,rt,rb,h,x,y,z,seg,parent){
+  var m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg||14),mat);
+  m.position.set(x,y,z); (parent||scene).add(m); return m;
 }
 
-// Simple recognizable plane: fuselage, wings, tail, canopy, propeller disc
+/* ים */
+var sea=new THREE.Mesh(new THREE.PlaneGeometry(34000,34000), new THREE.MeshLambertMaterial({color:0x1d6fa8}));
+sea.rotation.x=-Math.PI/2; sea.position.set(-2500,0,0); scene.add(sea);
+
+/* קרקע עם גובה וצבעי קודקוד: חול, עיר, כרמל ירוק, סלע תלול */
+(function buildTerrain(){
+  var W=16500, SEG=190;
+  var geo=new THREE.PlaneGeometry(W,W,SEG,SEG);
+  geo.rotateX(-Math.PI/2);
+  var pos=geo.attributes.position, colors=new Float32Array(pos.count*3);
+  var cSand=[0.91,0.83,0.61], cUrban=[0.76,0.72,0.63], cGreen=[0.30,0.50,0.28], cPine=[0.20,0.42,0.24], cRock=[0.62,0.58,0.50], cPlain=[0.66,0.66,0.48];
+  for(var i=0;i<pos.count;i++){
+    var x=pos.getX(i)+900, z=pos.getZ(i);
+    var h=terrainHeight(x,z);
+    pos.setX(i,x); pos.setY(i,h);
+    var d=x-coastX(z), sl=terrainSlope(x,z), c;
+    if(d<75) c=cSand;
+    else if(h>55 && z>-800) c = noise2(x/480,z/480)>0.45?cPine:cGreen;
+    else if(z<-1600) c=cPlain;
+    else c=cUrban;
+    if(sl>0.55 && h>30) c=cRock;
+    var v=0.92+noise2(x/160+4,z/160)*0.16;
+    colors[i*3]=c[0]*v; colors[i*3+1]=c[1]*v; colors[i*3+2]=c[2]*v;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(colors,3));
+  geo.computeVertexNormals();
+  scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({vertexColors:true})));
+})();
+
+/* חוף חול 60 מ׳, שוברי גלים, טיילת דקלים */
+(function beachAndBreakwaters(){
+  var pts=[], idx=[], n=0;
+  for(var z=-700;z<=6100;z+=100){
+    var cx=coastX(z);
+    pts.push(cx-6,1.1,z, cx+62,2.2,z);
+    if(n>0){ var a=(n-1)*2; idx.push(a,a+1,a+2, a+1,a+3,a+2); }
+    n++;
+  }
+  var g=new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pts,3));
+  g.setIndex(idx); g.computeVertexNormals();
+  scene.add(new THREE.Mesh(g,MAT.sand));
+  var bw=[];
+  for(var bz=-250;bz<5800;bz+=620) for(var s=0;s<9;s++) bw.push([coastX(bz+s*38)-185, bz+s*38]);
+  var inst=new THREE.InstancedMesh(unitBox,MAT.rock,bw.length), m4=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler();
+  bw.forEach(function(p,i){
+    e.set(0,0.5,0); q.setFromEuler(e);
+    m4.compose(new THREE.Vector3(p[0],1.6,p[1]),q,new THREE.Vector3(46,3.4,17));
+    inst.setMatrixAt(i,m4);
+  });
+  scene.add(inst);
+})();
+
+/* פרטים לפי אריחי מפה: מוסתרים מעבר ל~2.6 ק״מ מהמטוס */
+var detailTiles={};
+function tileOf(x,z){ return Math.floor(x/1000)+","+Math.floor(z/1000); }
+function addDetail(mesh,x,z){
+  var k=tileOf(x,z);
+  if(!detailTiles[k]){ detailTiles[k]={group:new THREE.Group(),cx:(Math.floor(x/1000)+0.5)*1000,cz:(Math.floor(z/1000)+0.5)*1000}; scene.add(detailTiles[k].group); }
+  detailTiles[k].group.add(mesh);
+}
+function instanced(geo,mat,list,fill,colorFn){
+  if(!list.length) return null;
+  var inst=new THREE.InstancedMesh(geo,mat,list.length);
+  var m4=new THREE.Matrix4(), q=new THREE.Quaternion(), e=new THREE.Euler(), col=new THREE.Color();
+  list.forEach(function(it,i){
+    var s=fill(it,e);
+    q.setFromEuler(e);
+    m4.compose(new THREE.Vector3(s[0],s[1],s[2]),q,new THREE.Vector3(s[3],s[4],s[5]));
+    inst.setMatrixAt(i,m4);
+    if(colorFn){ colorFn(it,col); inst.setColorAt(i,col); }
+  });
+  inst.instanceMatrix.needsUpdate=true;
+  if(inst.instanceColor) inst.instanceColor.needsUpdate=true;
+  return inst;
+}
+function addInstancedByTile(geo,mat,list,fill,colorFn){
+  var byTile={};
+  list.forEach(function(it){ var k=tileOf(it.x,it.z); (byTile[k]=byTile[k]||[]).push(it); });
+  Object.keys(byTile).forEach(function(k){
+    var inst=instanced(geo,mat,byTile[k],fill,colorFn);
+    var sample=byTile[k][0]; addDetail(inst,sample.x,sample.z);
+  });
+}
+
+/* בניינים: אלפי בלוקים לבנים, מרפסות, גגות, דודי שמש */
+var COUNTS={ buildings:CITY.buildings.length, trees:CITY.trees.length };
+(function buildBuildings(){
+  var inst=instanced(unitBox,new THREE.MeshLambertMaterial({color:0xffffff}),CITY.buildings,function(b,e){
+    e.set(0,b.yaw,0); return [b.x,b.y+b.h/2-2.5,b.z,b.w,b.h+5,b.d];
+  },function(b,col){
+    if(b.downtown&&b.tone<0.45) col.setHex(0xdcc7a4);
+    else col.setHSL(0.11,0.16+b.tone*0.10,0.86+b.tone*0.09);
+  });
+  scene.add(inst);
+  var roofs=[], heaters=[], balconies=[];
+  CITY.buildings.forEach(function(b){
+    roofs.push({x:b.x,z:b.z,y:b.y+b.h,w:b.w+1.2,d:b.d+1.2,yaw:b.yaw,tone:b.tone});
+    if(b.h<40){
+      heaters.push({x:b.x+(b.tone-0.5)*b.w*0.4,z:b.z+(0.5-b.tone)*b.d*0.4,y:b.y+b.h+0.9,yaw:b.yaw});
+      var nb=Math.min(4,Math.max(2,b.floors-1));
+      for(var i=0;i<nb;i++){
+        var lx=-b.w/2-1.3, lz=(i%2?1:-1)*b.d*0.22;
+        var cos=Math.cos(b.yaw), sin=Math.sin(b.yaw);
+        balconies.push({x:b.x+lx*cos+lz*sin, z:b.z-lx*sin+lz*cos, y:b.y+3.4+i*3.1, yaw:b.yaw});
+      }
+    }
+  });
+  COUNTS.roofs=roofs.length; COUNTS.heaters=heaters.length; COUNTS.balconies=balconies.length;
+  addInstancedByTile(unitBox,new THREE.MeshLambertMaterial({color:0xffffff}),roofs,function(r,e){
+    e.set(0,r.yaw,0); return [r.x,r.y+0.3,r.z,r.w,0.7,r.d];
+  },function(r,col){ col.setHSL(0.08,0.12,0.55+r.tone*0.18); });
+  addInstancedByTile(new THREE.CylinderGeometry(0.75,0.75,2.4,8),MAT.white,heaters,function(h,e){
+    e.set(0,h.yaw,Math.PI/2); return [h.x,h.y,h.z,1,1,1];
+  });
+  addInstancedByTile(unitBox,MAT.concrete,balconies,function(b,e){
+    e.set(0,b.yaw,0); return [b.x,b.y,b.z,2.6,0.45,5.2];
+  });
+})();
+
+/* עצים ודקלים */
+(function buildTrees(){
+  addInstancedByTile(new THREE.CylinderGeometry(0.22,0.32,3.4,6),MAT.trunk,CITY.trees,function(t,e){
+    e.set(0,0,0); return [t.x,t.y+1.7*t.s,t.z,t.s,t.s,t.s];
+  });
+  addInstancedByTile(new THREE.IcosahedronGeometry(2.5,0),new THREE.MeshLambertMaterial({color:0xffffff}),CITY.trees,function(t,e){
+    e.set(0,t.tone*3,0); return [t.x,t.y+(3.4+1.9)*t.s,t.z,t.s,t.s*1.15,t.s];
+  },function(t,col){ col.setHSL(0.32,0.42,0.24+t.tone*0.14); });
+  var palms=[];
+  for(var z=-350;z<5750;z+=46){ var p=atCoast(96,z); palms.push({x:p.x,z:p.z,y:terrainHeight(p.x,p.z),s:1,tone:0.5}); }
+  COUNTS.palms=palms.length;
+  addInstancedByTile(new THREE.CylinderGeometry(0.16,0.26,8.5,6),MAT.trunk,palms,function(t,e){
+    e.set(0.06,0,0.05); return [t.x,t.y+4.2,t.z,1,1,1];
+  });
+  addInstancedByTile(new THREE.ConeGeometry(3.4,1.5,8),MAT.green,palms,function(t,e){
+    e.set(Math.PI,0,0); return [t.x+0.5,t.y+8.8,t.z,1,1,1];
+  });
+})();
+
+/* כבישים עם סימוני נתיב, נהר קישון */
+(function buildRoadsMesh(){
+  var segs=[], dashes=[];
+  CITY.roads.forEach(function(r){
+    var pts=sampleLine(r.pts,38);
+    for(var i=1;i<pts.length;i++){
+      var ax=pts[i-1][0],az=pts[i-1][1],bx=pts[i][0],bz=pts[i][1];
+      segs.push({x:(ax+bx)/2,z:(az+bz)/2,y:(terrainHeight(ax,az)+terrainHeight(bx,bz))/2+0.55,
+        len:Math.hypot(bx-ax,bz-az)+3,w:r.w,yaw:-Math.atan2(bz-az,bx-ax)});
+      if(r.main && i%2===0) dashes.push({x:(ax+bx)/2,z:(az+bz)/2,y:(terrainHeight(ax,az)+terrainHeight(bx,bz))/2+1.25,yaw:-Math.atan2(bz-az,bx-ax)});
+    }
+  });
+  COUNTS.roadSegments=segs.length; COUNTS.laneDashes=dashes.length;
+  scene.add(instanced(unitBox,MAT.asphalt,segs,function(s,e){ e.set(0,s.yaw,0); return [s.x,s.y,s.z,s.len,1.1,s.w]; }));
+  addInstancedByTile(unitBox,MAT.white,dashes,function(s,e){ e.set(0,s.yaw,0); return [s.x,s.y,s.z,7,0.25,0.55]; });
+  var riverSegs=[], rp=sampleLine(RIVER,60);
+  for(var i=1;i<rp.length;i++){
+    riverSegs.push({x:(rp[i-1][0]+rp[i][0])/2,z:(rp[i-1][1]+rp[i][1])/2,y:2.6,
+      len:Math.hypot(rp[i][0]-rp[i-1][0],rp[i][1]-rp[i-1][1])+4,yaw:-Math.atan2(rp[i][1]-rp[i-1][1],rp[i][0]-rp[i-1][0])});
+  }
+  scene.add(instanced(unitBox,new THREE.MeshLambertMaterial({color:0x2b7fa8}),riverSegs,function(s,e){
+    e.set(0,s.yaw,0); return [s.x,s.y,s.z,s.len,0.8,52];
+  }));
+})();
+
+/* מלונות לאורך החוף ומגדלי חוף הכרמל */
+(function hotels(){
+  for(var z=2250;z<=4750;z+=235){
+    if(Math.abs(z-4300)<420||Math.abs(z-3050)<300) continue;
+    var p=atCoast(285,z), h=34+((z*37)%29);
+    box(MAT.white,54,h,40,p.x,terrainHeight(p.x,p.z)+h/2,p.z,0.12);
+    box(MAT.glass,55,h*0.72,41,p.x,terrainHeight(p.x,p.z)+h*0.55,p.z,0.12);
+  }
+  var c=landmarkPos("hofCarmel");
+  [-85,85].forEach(function(off){
+    box(MAT.white,52,96,52,c.x+off,c.y+48,c.z,0.15);
+    box(MAT.darkGlass,53,70,53,c.x+off,c.y+52,c.z,0.15);
+  });
+})();
+
+/* אצטדיון סמי עופר: גג מוזהב, מגרש ירוק */
+(function samiOfer(){
+  var p=landmarkPos("samiOfer"), g=new THREE.Group();
+  g.position.set(p.x,p.y,p.z); g.rotation.y=0.28; scene.add(g);
+  var wall=cyl(MAT.white,128,138,34,0,17,0,40,g); wall.scale.set(1.28,1,1);
+  var roof=new THREE.Mesh(new THREE.TorusGeometry(122,17,10,44),MAT.gold);
+  roof.rotation.x=Math.PI/2; roof.scale.set(1.28,1,0.55); roof.position.y=40; g.add(roof);
+  var stands=cyl(MAT.concrete,112,112,5,0,30,0,40,g); stands.scale.set(1.28,1,1);
+  var pitch=cyl(MAT.pitch,86,86,3,0,31,0,36,g); pitch.scale.set(1.35,1,1);
+  box(MAT.white,150,0.6,3,0,33,0,0,g);
+})();
+
+/* הגנים הבהאיים: מדרגות ירוקות מטפסות, כיפה זהובה */
+(function bahai(){
+  var c=landmarkPos("bahai");
+  for(var i=0;i<9;i++){
+    var d=560+i*82, p=atCoast(d,-250), y=terrainHeight(p.x,p.z);
+    var width=330-i*16;
+    box(MAT.stone,96,10,width,p.x,y+2,p.z,0);
+    box(MAT.green,92,3,width-14,p.x,y+8,p.z,0);
+    box(MAT.sand,94,3.4,17,p.x,y+8.4,p.z,0);
+    for(var s=-1;s<=1;s+=2) cyl(MAT.green,5,6,11,p.x,p.y||y+13,p.z+s*(width/2-22),8);
+  }
+  var top=atCoast(950,-250), ty=terrainHeight(top.x,top.z);
+  box(MAT.white,64,30,64,top.x,ty+22,top.z,0);
+  var dome=new THREE.Mesh(new THREE.SphereGeometry(27,22,14,0,Math.PI*2,0,Math.PI/2),MAT.gold);
+  dome.position.set(top.x,ty+37,top.z); scene.add(dome);
+  cyl(MAT.gold,2.2,2.2,18,top.x,ty+70,top.z,8);
+})();
+
+/* מגדל המפרש, סטלה מאריס, אוניברסיטה, טכניון */
+(function landmarksA(){
+  var s=landmarkPos("sailTower");
+  var sail=cyl(MAT.darkGlass,13,30,137,s.x,s.y+68,s.z,4); sail.rotation.y=Math.PI/4; sail.scale.set(1,1,0.62);
+  box(MAT.concrete,86,16,60,s.x,s.y+8,s.z+55,0.2);
+  var st=landmarkPos("stella");
+  box(MAT.stone,58,24,42,st.x,st.y+12,st.z,0.3);
+  box(MAT.red,62,6,46,st.x,st.y+27,st.z,0.3);
+  cyl(MAT.white,6,7.5,38,st.x-55,st.y+19,st.z-40,12);
+  cyl(MAT.red,6.4,6.4,9,st.x-55,st.y+30,st.z-40,12);
+  cyl(MAT.darkGlass,5,5,7,st.x-55,st.y+41,st.z-40,12);
+  var u=landmarkPos("university");
+  box(MAT.white,34,112,34,u.x,u.y+56,u.z,0.1);                       // מגדל אשכול
+  box(MAT.darkGlass,35,92,35,u.x,u.y+52,u.z,0.1);
+  [[-150,60,120,20,60],[140,-40,150,16,55],[-60,-170,110,14,48],[90,170,130,18,52]].forEach(function(b){
+    var bx=u.x+b[0],bz=u.z+b[1]; box(MAT.white,b[2],b[3],b[4],bx,terrainHeight(bx,bz)+b[3]/2,bz,0.15);
+  });
+  var t=landmarkPos("technion");
+  for(var i=0;i<7;i++){
+    var bx=t.x+((i*173)%520)-260, bz=t.z+((i*211)%460)-230, bh=16+(i%3)*7;
+    box(i%2?MAT.white:MAT.stone,74,bh,44,bx,terrainHeight(bx,bz)+bh/2,bz,(i%3)*0.22);
+  }
+})();
+
+/* נמל: רציף, מנופים, מכולות, אוניות. מרינה ויאכטות */
+(function portAndMarina(){
+  var p=landmarkPos("port");
+  box(MAT.concrete,620,7,1650,p.x,p.y+2,p.z,0.12);
+  var containers=[], rand=seededRand(777), palette=[0xc0392b,0x2471a3,0x229954,0xd68910,0x7d3c98,0x2e86c1];
+  for(var i=0;i<520;i++){
+    var cx=p.x-190+rand()*430, cz=p.z-720+rand()*1440, stack=Math.floor(rand()*3);
+    containers.push({x:cx,z:cz,y:p.y+8+stack*5.4,yaw:0.12,tone:rand()});
+  }
+  COUNTS.containers=containers.length;
+  scene.add(instanced(unitBox,new THREE.MeshLambertMaterial({color:0xffffff}),containers,function(c,e){
+    e.set(0,c.yaw,0); return [c.x,c.y,c.z,24,5.2,6];
+  },function(c,col){ col.setHex(palette[Math.floor(c.tone*palette.length)]); }));
+  for(var k=0;k<8;k++){
+    var cz2=p.z-700+k*195, cx2=p.x-285, cy=p.y+5;
+    box(MAT.red,7,58,7,cx2,cy+29,cz2-26,0); box(MAT.red,7,58,7,cx2,cy+29,cz2+26,0);
+    box(MAT.red,7,7,62,cx2,cy+58,cz2,0);
+    box(MAT.red,105,6,7,cx2-42,cy+63,cz2,0);
+    box(MAT.darkGlass,16,12,16,cx2-10,cy+50,cz2,0);
+  }
+  for(var s2=0;s2<3;s2++){
+    var sp=atCoast(-330,-2400+s2*620);
+    box(MAT.red,46,17,300,sp.x,7,sp.z,0.1);
+    box(MAT.white,38,26,44,sp.x,27,sp.z+105,0.1);
+    for(var cc=0;cc<5;cc++) box(new THREE.MeshLambertMaterial({color:palette[cc]}),40,11,42,sp.x,21,sp.z-95+cc*46,0.1);
+  }
+  var m=landmarkPos("marina");
+  box(MAT.concrete,230,4,420,m.x,m.y+1.5,m.z,0.1);
+  var yachts=[];
+  for(var y2=0;y2<44;y2++) yachts.push({x:m.x-80+rand()*160,z:m.z-185+rand()*370,yaw:rand()*0.7-0.35});
+  COUNTS.yachts=yachts.length;
+  scene.add(instanced(unitBox,MAT.white,yachts,function(y,e){ e.set(0,y.yaw,0); return [y.x,3.2,y.z,5.5,3,15]; }));
+  scene.add(instanced(new THREE.CylinderGeometry(0.14,0.14,13,5),MAT.concrete,yachts,function(y,e){ e.set(0,0,0); return [y.x,10,y.z,1,1,1]; }));
+})();
+
+/* בתי זיקוק, מרכזית המפרץ, שדה תעופה, מנהרות */
+(function bayLandmarks(){
+  var r=landmarkPos("refineries");
+  [[-160,-120,168],[30,-40,142],[190,60,120],[-40,170,105]].forEach(function(ch){
+    var cx=r.x+ch[0],cz=r.z+ch[1];
+    cyl(MAT.concrete,11,15,ch[2],cx,r.y+ch[2]/2,cz,14);
+    cyl(MAT.red,11.4,12.4,20,cx,r.y+ch[2]-12,cz,14);
+    cyl(MAT.white,11.4,11.8,14,cx,r.y+ch[2]-30,cz,14);
+  });
+  for(var i=0;i<9;i++){
+    var tx=r.x-260+(i%3)*150, tz=r.z+230+Math.floor(i/3)*130;
+    cyl(MAT.white,42,42,24,tx,r.y+12,tz,18);
+  }
+  var mz=landmarkPos("merkazit");
+  box(MAT.glass,190,30,95,mz.x,mz.y+15,mz.z,0.15);
+  box(MAT.concrete,210,6,115,mz.x,mz.y+33,mz.z,0.15);
+  for(var b=0;b<14;b++) box(MAT.white,22,6,7,mz.x-120+(b%7)*38,mz.y+5,mz.z+95+Math.floor(b/7)*26,0);
+  var a=landmarkPos("airport");
+  box(MAT.asphalt,1500,1.6,52,a.x,a.y+1.6,a.z,-0.5);
+  box(MAT.white,120,18,60,a.x-250,a.y+9,a.z+120,-0.5);
+  box(MAT.darkGlass,16,34,16,a.x-170,a.y+17,a.z+105,-0.5);
+  /* פורטלי מנהרות בכביש ההר */
+  [1500,3300].forEach(function(z){
+    var p=atCoast(1250,z), y=terrainHeight(p.x,p.z);
+    var portal=cyl(MAT.darkGlass,17,17,8,p.x,y+13,p.z,16); portal.rotation.z=Math.PI/2;
+    box(MAT.rock,10,38,52,p.x+8,y+17,p.z,0);
+  });
+})();
+
+/* רכבלית: כבל, עמודים, קרוניות זזות מהמפרץ לאוניברסיטה */
+var cableCars=[];
+(function cableCar(){
+  var a=landmarkPos("merkazit"), b=landmarkPos("university");
+  var A=new THREE.Vector3(a.x,a.y+52,a.z), B=new THREE.Vector3(b.x,b.y+58,b.z);
+  var lineGeo=new THREE.BufferGeometry().setFromPoints([A,B]);
+  scene.add(new THREE.Line(lineGeo,new THREE.LineBasicMaterial({color:0x33404c})));
+  for(var i=1;i<9;i++){
+    var p=A.clone().lerp(B,i/9), gy=terrainHeight(p.x,p.z);
+    cyl(MAT.concrete,2.4,3.2,Math.max(18,p.y-gy),p.x,(p.y+gy)/2,p.z,8);
+  }
+  for(var c=0;c<10;c++){
+    var cabin=new THREE.Group();
+    box(MAT.white,7,7,7,0,-7,0,0,cabin);
+    box(MAT.darkGlass,7.3,3.4,7.3,0,-6,0,0,cabin);
+    box(MAT.concrete,0.7,5,0.7,0,-1.5,0,0,cabin);
+    cabin.userData.t=c/10;
+    scene.add(cabin); cableCars.push(cabin);
+  }
+  cableCars.A=A; cableCars.B=B;
+})();
+
+/* מטוס — בדיוק כמו גרסה 1 */
 function buildPlane(){
   var g = new THREE.Group();
   var bodyMat = new THREE.MeshLambertMaterial({ color: 0xe8edf2 });
-  var accent  = new THREE.MeshLambertMaterial({ color: 0x1d7a4f }); // green accent
+  var accent  = new THREE.MeshLambertMaterial({ color: 0x1d7a4f });
   var dark    = new THREE.MeshLambertMaterial({ color: 0x22303c });
-
   var fus = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.45, 9, 14), bodyMat);
-  fus.rotation.x = Math.PI/2; g.add(fus);                       // nose toward -Z
+  fus.rotation.x = Math.PI/2; g.add(fus);
   var nose = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.8, 14), accent);
   nose.rotation.x = -Math.PI/2; nose.position.z = -5.3; g.add(nose);
   var canopy = new THREE.Mesh(new THREE.SphereGeometry(0.78, 14, 10), dark);
@@ -215,16 +719,47 @@ function buildPlane(){
   return g;
 }
 var plane = buildPlane();
-plane.position.set(-1400, 320, 0);
-plane.rotation.y = -Math.PI/2;   // face east, toward the coast and city
+plane.position.set(-2700, 390, 250);
+plane.rotation.y = -Math.PI/2;
 scene.add(plane);
 
+/* עדכון עולם: קרוניות, הסתרת פרטים רחוקים, איכות אוטומטית */
+var worldTick=0, fpsEma=60, qualityStep=0, qualityTick=0;
+function stepWorld(dt, now){
+  var A=cableCars.A, B=cableCars.B;
+  cableCars.forEach(function(cabin){
+    cabin.userData.t=(cabin.userData.t+dt*0.006)%1;
+    var t=cabin.userData.t;
+    cabin.position.copy(A).lerp(B, t<0.5?t*2:(1-t)*2);
+  });
+  if(now-worldTick>450){
+    worldTick=now;
+    var range=qualityStep>=2?1700:2700;
+    Object.keys(detailTiles).forEach(function(k){
+      var tile=detailTiles[k];
+      tile.group.visible=Math.hypot(tile.cx-plane.position.x,tile.cz-plane.position.z)<range+500;
+    });
+  }
+  if(dt>0) fpsEma=fpsEma*0.96+(1/dt)*0.04;
+  if(now-qualityTick>6000 && now>7000){
+    qualityTick=now;
+    if(fpsEma<42 && qualityStep<2){
+      qualityStep++;
+      renderer.setPixelRatio(qualityStep===1?Math.min(devicePixelRatio,1.4):1);
+    }
+  }
+}
+window.HAIFA_COUNTS=COUNTS;
+window.HAIFA_LANDMARKS={};
+Object.keys(LANDMARKS).forEach(function(k){ var p=landmarkPos(k); window.HAIFA_LANDMARKS[k]={x:Math.round(p.x),y:Math.round(p.y),z:Math.round(p.z)}; });
+
+
 /* ---------- 3) CAMERA: מעקב מאחור ---------- */
-var camPos = new THREE.Vector3(-1480, 340, 0);
+var camPos = new THREE.Vector3(-2790, 410, 250);
 function stepCamera(dt){
   var back = new THREE.Vector3(0, 5.5, 26).applyQuaternion(plane.quaternion);
   var desired = plane.position.clone().add(back);
-  if(desired.y < 6) desired.y = 6;
+  var camFloor = terrainHeight(desired.x, desired.z) + 7; if(desired.y < camFloor) desired.y = camFloor;
   camPos.lerp(desired, Math.min(1, dt * 4.5));
   camera.position.copy(camPos);
   var look = plane.position.clone().add(new THREE.Vector3(0,1.5,-40).applyQuaternion(plane.quaternion));
@@ -290,6 +825,7 @@ function frame(now){
   requestAnimationFrame(frame);
   var dt = Math.min(0.05, (now - last) / 1000); last = now;
   stepFlight(plane, dt);
+  stepWorld(dt, now);
   stepCamera(dt);
   if(now - hudTick > 120){
     hudTick = now;
