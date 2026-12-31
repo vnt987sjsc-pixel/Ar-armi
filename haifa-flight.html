@@ -34,7 +34,7 @@
 </head>
 <body>
 <div id="scene"></div>
-<div class="hud" id="marker">טיסה מעל חיפה · גרסה 2 · העיר</div>
+<div class="hud" id="marker">טיסה מעל חיפה · גרסה 3 · חומרים</div>
 <div class="hud" id="gauges"><b id="speed">0</b> km/h<br><span id="alt">0</span> m</div>
 <div class="hud" id="help">ג׳ויסטיק: הטיה וטיפוס · מצערת מימין · חצים/WASD · Q/E סבסוב · Shift/Ctrl מצערת</div>
 <div id="joy"><div id="joyLabel">היגוי</div><div id="joyKnob"></div></div>
@@ -46,7 +46,7 @@
 <script>
 "use strict";
 /* ============================================================
-   טיסה מעל חיפה — שלב 3: חיפה
+   טיסה מעל חיפה — שלב 4: חומרים
    מבנה הקוד (חשוב לשלבים הבאים):
    1) FLIGHT  — מודל הטיסה והשליטה. לא נוגעים בו בשלבי גרפיקה.
    2) WORLD   — בניית העולם (קרקע, ים, בניינים). זה מה שיוחלף בחיפה.
@@ -351,20 +351,454 @@ var sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
 sun.position.set(-4000, 5200, 1800);
 scene.add(sun);
 
+/* ---------- MATERIALS: חומרי PBR מקוד (שלב 4) ----------
+   כל הטקסטורות מצוירות על canvas בקוד — אין קבצי תמונה.
+   לכל משטח: צבע, חספוס (roughness), מתכתיות (metalness) ונורמלים.
+   חלונות קטנים מפיקסל מתמזגים לצבע/חספוס ממוצע דרך mipmaps + אניזוטרופיה,
+   אז שום דבר לא מהבהב מרחוק. */
+var MAX_ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+function makeTex(w,h,draw,opts){
+  opts = opts||{};
+  var cv = document.createElement("canvas"); cv.width=w; cv.height=h;
+  draw(cv.getContext("2d"), w, h);
+  var tex = new THREE.CanvasTexture(cv);
+  tex.wrapS = opts.clampS ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = MAX_ANISO;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  if(opts.srgb) tex.colorSpace = THREE.SRGBColorSpace;
+  if(opts.repeat) tex.repeat.set(opts.repeat[0], opts.repeat[1]);
+  tex.userData.canvas = cv;
+  return tex;
+}
+function speckle(ctx,w,h,n,rand,colors,aMax,sMax){
+  for(var i=0;i<n;i++){
+    ctx.globalAlpha = 0.05+rand()*aMax;
+    ctx.fillStyle = colors[Math.floor(rand()*colors.length)];
+    var s = 1+rand()*(sMax||2.4);
+    ctx.fillRect(rand()*w, rand()*h, s, s);
+  }
+  ctx.globalAlpha = 1;
+}
+function flatNormal(ctx,w,h){ ctx.fillStyle="rgb(128,128,255)"; ctx.fillRect(0,0,w,h); }
+
+/* חזית בלוק לבן: אריח 12 מ׳ רוחב × 10.5 מ׳ (3 קומות), חלון ~1.5 מ׳ */
+function drawFacade(ctx,w,h){
+  var rand = seededRand(4101);
+  ctx.fillStyle="#f2ecdd"; ctx.fillRect(0,0,w,h);
+  speckle(ctx,w,h,5200,rand,["#e4dbc6","#faf5e8","#d8cdb2","#efe6d0"],0.16,3);
+  for(var f=0;f<3;f++) for(var c=0;c<4;c++){
+    var x=34+c*128, y=30+f*170, ww=64, wh=104;           // חלון 1.5×2.4 מ׳ בקנה מידה
+    ctx.fillStyle="rgba(120,105,80,0.20)";                 // כתם גשם מתחת לחלון
+    var grd=ctx.createLinearGradient(0,y+wh,0,y+wh+58);
+    grd.addColorStop(0,"rgba(110,95,70,0.30)"); grd.addColorStop(1,"rgba(110,95,70,0)");
+    ctx.fillStyle=grd; ctx.fillRect(x+4,y+wh,ww-8,58);
+    ctx.fillStyle="#cfc4a8"; ctx.fillRect(x-26,y+4,22,wh-8); ctx.fillRect(x+ww+4,y+4,22,wh-8); // תריסים
+    ctx.strokeStyle="rgba(90,80,60,0.45)"; ctx.lineWidth=1;
+    for(var s=0;s<9;s++){ var sy=y+12+s*11;
+      ctx.beginPath(); ctx.moveTo(x-24,sy); ctx.lineTo(x-6,sy); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x+ww+6,sy); ctx.lineTo(x+ww+24,sy); ctx.stroke(); }
+    var tints=["#5d7d8f","#6d8fa3","#4c6a7d","#7d9cae","#87a5a0"];
+    ctx.fillStyle=tints[Math.floor(rand()*tints.length)]; ctx.fillRect(x,y,ww,wh);
+    ctx.fillStyle="rgba(255,255,255,"+(0.10+rand()*0.20)+")";   // השתקפות אלכסונית
+    ctx.beginPath(); ctx.moveTo(x+8,y+wh); ctx.lineTo(x+34,y); ctx.lineTo(x+52,y); ctx.lineTo(x+26,y+wh); ctx.fill();
+    ctx.strokeStyle="#8f8672"; ctx.lineWidth=5; ctx.strokeRect(x,y,ww,wh);
+    ctx.lineWidth=3; ctx.beginPath(); ctx.moveTo(x+ww/2,y); ctx.lineTo(x+ww/2,y+wh); ctx.stroke();
+    ctx.fillStyle="#e8e0ca"; ctx.fillRect(x-5,y+wh,ww+10,7);     // אדן
+    if(rand()<0.4){ ctx.fillStyle="#d9d9d4"; ctx.fillRect(x+ww-30,y+wh+12,34,24); // מזגן
+      ctx.strokeStyle="#9a9a92"; ctx.lineWidth=2; ctx.strokeRect(x+ww-30,y+wh+12,34,24); }
+  }
+  ctx.fillStyle="rgba(100,88,66,0.35)"; ctx.fillRect(0,h-7,w,7); // קו קומה
+}
+function drawFacadeRough(ctx,w,h){
+  var rand=seededRand(4102);
+  ctx.fillStyle="rgb(224,224,224)"; ctx.fillRect(0,0,w,h);        // טיח מחוספס
+  speckle(ctx,w,h,2600,rand,["#d2d2d2","#ececec"],0.25,3);
+  for(var f=0;f<3;f++) for(var c=0;c<4;c++){
+    var x=34+c*128, y=30+f*170;
+    ctx.fillStyle="rgb(70,70,70)"; ctx.fillRect(x,y,64,104);      // זכוכית חלקה
+    ctx.fillStyle="rgb(185,185,185)"; ctx.fillRect(x-26,y+4,22,96); ctx.fillRect(x+68,y+4,22,96);
+  }
+}
+function drawFacadeNormal(ctx,w,h){
+  flatNormal(ctx,w,h);
+  for(var f=0;f<3;f++) for(var c=0;c<4;c++){
+    var x=34+c*128, y=30+f*170;
+    ctx.fillStyle="rgb(108,128,255)"; ctx.fillRect(x-26,y+4,22,96);   // תריס שקוע
+    ctx.fillStyle="rgb(148,128,255)"; ctx.fillRect(x+68,y+4,22,96);
+    ctx.fillStyle="rgb(128,108,255)"; ctx.fillRect(x,y,64,104);       // חלון שקוע
+    ctx.strokeStyle="rgb(170,170,255)"; ctx.lineWidth=5; ctx.strokeRect(x,y,64,104);
+  }
+}
+/* גג מאובק: אריח 24 מ׳ */
+function drawRoof(ctx,w,h){
+  var rand=seededRand(4201);
+  ctx.fillStyle="#b7ab93"; ctx.fillRect(0,0,w,h);
+  speckle(ctx,w,h,9000,rand,["#a29476","#c6bba2","#8f8268","#cfc4ab"],0.22,2.6);
+  for(var i=0;i<14;i++){ ctx.globalAlpha=0.10+rand()*0.16; ctx.fillStyle=rand()<0.5?"#7d7057":"#d8cdb2";
+    ctx.beginPath(); ctx.ellipse(rand()*w,rand()*h,24+rand()*80,14+rand()*46,rand()*3,0,7); ctx.fill(); }
+  ctx.globalAlpha=1;
+  ctx.strokeStyle="rgba(90,80,62,0.5)"; ctx.lineWidth=3; ctx.strokeRect(4,4,w-8,h-8);
+}
+function drawRoofRough(ctx,w,h){
+  var rand=seededRand(4202);
+  ctx.fillStyle="rgb(238,238,238)"; ctx.fillRect(0,0,w,h);
+  speckle(ctx,w,h,4200,rand,["#dcdcdc","#f6f6f6"],0.3,3);
+}
+function drawNoiseNormal(seed,amp){
+  return function(ctx,w,h){
+    var rand=seededRand(seed); flatNormal(ctx,w,h);
+    for(var i=0;i<5200;i++){
+      var nx=128+(rand()-0.5)*2*amp, ny=128+(rand()-0.5)*2*amp;
+      ctx.fillStyle="rgb("+Math.round(nx)+","+Math.round(ny)+",255)";
+      ctx.fillRect(rand()*w,rand()*h,2.4,2.4);
+    }
+  };
+}
+/* קיר זכוכית מגדל: אריח 12 מ׳ × 14 מ׳ = 8 חלונות של 1.5 מ׳ × 4 קומות של 3.5 מ׳ */
+function drawGlass(ctx,w,h){
+  var rand=seededRand(4301);
+  ctx.fillStyle="#39434c"; ctx.fillRect(0,0,w,h);                 // מסגרות דקות
+  var tints=["#7fa8bf","#8fb6c9","#6d97ad","#9dbfcc","#7ba7a4","#5f889e"];
+  for(var r=0;r<4;r++) for(var c=0;c<8;c++){
+    var x=c*64+3, y=r*128+3;
+    ctx.fillStyle=tints[Math.floor(rand()*tints.length)]; ctx.fillRect(x,y,58,122);
+    ctx.fillStyle="rgba(255,255,255,"+(0.06+rand()*0.26)+")";
+    ctx.beginPath(); ctx.moveTo(x+6,y+122); ctx.lineTo(x+30,y); ctx.lineTo(x+46,y); ctx.lineTo(x+22,y+122); ctx.fill();
+    if(rand()<0.16){ ctx.fillStyle="rgba(40,52,62,0.35)"; ctx.fillRect(x,y+70,58,52); } // וילון/צל
+  }
+}
+function drawGlassRough(ctx,w,h){
+  var rand=seededRand(4302);
+  ctx.fillStyle="rgb(165,165,165)"; ctx.fillRect(0,0,w,h);
+  for(var r=0;r<4;r++) for(var c=0;c<8;c++){
+    var v=28+Math.floor(rand()*62);                               // כל חלון חספוס אחר
+    ctx.fillStyle="rgb("+v+","+v+","+v+")"; ctx.fillRect(c*64+3,r*128+3,58,122);
+  }
+}
+function drawGlassNormal(ctx,w,h){
+  var rand=seededRand(4303); flatNormal(ctx,w,h);
+  for(var r=0;r<4;r++) for(var c=0;c<8;c++){
+    var nx=128+(rand()-0.5)*26, ny=128+(rand()-0.5)*26;          // הטיה קלה לכל חלון
+    ctx.fillStyle="rgb("+Math.round(nx)+","+Math.round(ny)+",255)";
+    ctx.fillRect(c*64+3,r*128+3,58,122);
+  }
+}
+/* אספלט שחוק: אריח 18 מ׳ */
+function drawAsphalt(ctx,w,h){
+  var rand=seededRand(4401);
+  ctx.fillStyle="#3d4148"; ctx.fillRect(0,0,w,h);
+  speckle(ctx,w,h,12000,rand,["#2e3238","#4c5158","#5a5f66","#34383f"],0.28,2.2);
+  for(var i=0;i<9;i++){ ctx.globalAlpha=0.16+rand()*0.2; ctx.fillStyle=rand()<0.5?"#2b2f35":"#565b62";
+    ctx.fillRect(rand()*w,rand()*h,60+rand()*190,40+rand()*130); }  // טלאים
+  ctx.globalAlpha=1; ctx.strokeStyle="rgba(18,20,24,0.65)"; ctx.lineWidth=2;
+  for(var k=0;k<7;k++){ ctx.beginPath(); var cx=rand()*w, cy=rand()*h; ctx.moveTo(cx,cy);
+    for(var s=0;s<6;s++){ cx+=(rand()-0.5)*130; cy+=(rand()-0.5)*130; ctx.lineTo(cx,cy); } ctx.stroke(); } // סדקים
+}
+function drawAsphaltRough(ctx,w,h){
+  var rand=seededRand(4402);
+  ctx.fillStyle="rgb(232,232,232)"; ctx.fillRect(0,0,w,h);
+  speckle(ctx,w,h,6000,rand,["#cfcfcf","#f4f4f4"],0.3,2.6);
+  for(var i=0;i<8;i++){ ctx.fillStyle="rgb(196,196,196)"; ctx.fillRect(rand()*w,rand()*h,70+rand()*170,44+rand()*120); }
+}
+/* חוף: רוחב הטקסטורה = חתך החוף, רטוב וכהה ליד המים, יבש עם אדוות ועקבות */
+function drawSand(ctx,w,h){
+  var rand=seededRand(4501);
+  var grd=ctx.createLinearGradient(0,0,w,0);
+  grd.addColorStop(0,"#b49b6d"); grd.addColorStop(0.22,"#cdb37f");
+  grd.addColorStop(0.45,"#e6d29c"); grd.addColorStop(1,"#eed9a6");
+  ctx.fillStyle=grd; ctx.fillRect(0,0,w,h);
+  speckle(ctx,w,h,9000,rand,["#d9c28a","#f4e4b4","#c4a874"],0.2,2);
+  ctx.strokeStyle="rgba(160,132,84,0.4)"; ctx.lineWidth=2.4;      // אדוות רוח
+  for(var y=8;y<h;y+=17){ ctx.beginPath();
+    for(var x=w*0.3;x<w;x+=16) ctx.lineTo(x, y+Math.sin(x/46+y)*4.5);
+    ctx.stroke(); }
+  for(var i=0;i<70;i++){                                            // עקבות
+    var px=w*0.3+rand()*w*0.68, py=rand()*h, a=rand()*Math.PI;
+    ctx.save(); ctx.translate(px,py); ctx.rotate(a);
+    ctx.fillStyle="rgba(150,122,76,0.5)";
+    ctx.beginPath(); ctx.ellipse(0,0,5,10,0,0,7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(11,13,5,10,0,0,7); ctx.fill(); ctx.restore();
+  }
+  ctx.fillStyle="rgba(255,255,255,0.20)"; ctx.fillRect(0,0,w*0.07,h); // קצף בקו המים
+}
+function drawSandRough(ctx,w,h){
+  var grd=ctx.createLinearGradient(0,0,w,0);
+  grd.addColorStop(0,"rgb(88,88,88)"); grd.addColorStop(0.25,"rgb(150,150,150)");
+  grd.addColorStop(0.5,"rgb(238,238,238)"); grd.addColorStop(1,"rgb(246,246,246)");
+  ctx.fillStyle=grd; ctx.fillRect(0,0,w,h);                        // רטוב = חלק ומבריק
+}
+function drawSandNormal(ctx,w,h){
+  flatNormal(ctx,w,h);
+  ctx.strokeStyle="rgb(104,150,255)"; ctx.lineWidth=3;
+  for(var y=8;y<h;y+=17){ ctx.beginPath();
+    for(var x=w*0.3;x<w;x+=16) ctx.lineTo(x, y+Math.sin(x/46+y)*4.5);
+    ctx.stroke(); }
+  ctx.strokeStyle="rgb(152,106,255)";
+  for(var y2=16;y2<h;y2+=17){ ctx.beginPath();
+    for(var x2=w*0.3;x2<w;x2+=16) ctx.lineTo(x2, y2+Math.sin(x2/46+y2)*4.5);
+    ctx.stroke(); }
+}
+/* פרט קרקע לכרמל: רעש בהיר שכופל את צבעי הקודקוד */
+function drawTerrainDetail(ctx,w,h){
+  var rand=seededRand(4601);
+  ctx.fillStyle="#f4f4f0"; ctx.fillRect(0,0,w,h);
+  speckle(ctx,w,h,11000,rand,["#d8dcd2","#ffffff","#c2c8ba","#e6e2d4"],0.3,2.6);
+  for(var i=0;i<260;i++){ ctx.globalAlpha=0.16+rand()*0.2; ctx.fillStyle=rand()<0.6?"#9aa88e":"#b8ac90";
+    ctx.beginPath(); ctx.ellipse(rand()*w,rand()*h,4+rand()*15,3+rand()*9,rand()*3,0,7); ctx.fill(); }
+  ctx.globalAlpha=1;
+}
+/* מכולה: גלי פח אנכיים, מסגרת, חלודה בתחתית (צבע המכולה מגיע מה־instance) */
+function drawContainer(ctx,w,h){
+  var rand=seededRand(4701);
+  ctx.fillStyle="#e8e8e8"; ctx.fillRect(0,0,w,h);
+  for(var x=0;x<w;x+=21){
+    var grd=ctx.createLinearGradient(x,0,x+21,0);
+    grd.addColorStop(0,"#b9b9b9"); grd.addColorStop(0.45,"#f2f2f2"); grd.addColorStop(1,"#a8a8a8");
+    ctx.fillStyle=grd; ctx.fillRect(x,0,21,h);
+  }
+  ctx.strokeStyle="rgba(60,60,60,0.75)"; ctx.lineWidth=10; ctx.strokeRect(5,5,w-10,h-10);
+  speckle(ctx,w,h,1500,rand,["#c9c9c9","#ffffff"],0.2,2.4);
+  for(var i=0;i<26;i++){ ctx.globalAlpha=0.12+rand()*0.22; ctx.fillStyle="#8a5a38";
+    ctx.fillRect(rand()*w, h-14-rand()*36, 3+rand()*7, 14+rand()*36); }
+  ctx.globalAlpha=1;
+}
+function drawContainerRough(ctx,w,h){
+  var rand=seededRand(4702);
+  ctx.fillStyle="rgb(150,150,150)"; ctx.fillRect(0,0,w,h);
+  speckle(ctx,w,h,3000,rand,["#a8a8a8","#c8c8c8","#e0e0e0"],0.35,3);
+}
+function drawContainerNormal(ctx,w,h){
+  flatNormal(ctx,w,h);
+  for(var x=0;x<w;x+=21){
+    ctx.fillStyle="rgb(96,128,255)"; ctx.fillRect(x,0,7,h);
+    ctx.fillStyle="rgb(160,128,255)"; ctx.fillRect(x+14,0,7,h);
+  }
+}
+/* מטוס: מתכת צבועה, קווי פאנלים, מסמרות, שריטות ארוכות למתכת חשופה, פיח בזנב.
+   ציר v לאורך הגוף: תחתית הקנבס = זנב/מנוע, למעלה = חרטום. */
+function planePanelLines(ctx,w,h,rand,style){
+  ctx.strokeStyle=style; ctx.lineWidth=2;
+  for(var i=1;i<9;i++){ var y=i*h/9+(rand()-0.5)*8;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(w,y); ctx.stroke(); }
+  for(var j=0;j<6;j++){ var x=j*w/6+(rand()-0.5)*10;
+    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,h); ctx.stroke(); }
+}
+function drawPlaneColor(ctx,w,h){
+  var rand=seededRand(4801);
+  ctx.fillStyle="#e9edf1"; ctx.fillRect(0,0,w,h);
+  speckle(ctx,w,h,5200,rand,["#dbe1e7","#f6f8fa","#ccd4dc"],0.16,2.6);
+  ctx.fillStyle="#1d7a4f"; ctx.fillRect(0,h*0.60,w,h*0.045);       // פס ירוק
+  planePanelLines(ctx,w,h,rand,"rgba(105,118,130,0.55)");
+  ctx.fillStyle="rgba(90,102,114,0.8)";                             // מסמרות לאורך פאנלים
+  for(var i=1;i<9;i++){ var y=i*h/9;
+    for(var x=8;x<w;x+=22){ ctx.beginPath(); ctx.arc(x,y-6,1.7,0,7); ctx.fill();
+      ctx.beginPath(); ctx.arc(x,y+6,1.7,0,7); ctx.fill(); } }
+  for(var s=0;s<34;s++){                                            // שריטות ארוכות ודקות
+    var sx=rand()*w, sy=rand()*h, len=90+rand()*340, drift=(rand()-0.5)*26;
+    ctx.strokeStyle="rgba(196,205,213,0.95)"; ctx.lineWidth=1.4+rand()*1.6;
+    ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(sx+drift,sy-len); ctx.stroke();
+    ctx.strokeStyle="rgba(120,132,144,0.7)"; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.moveTo(sx+2,sy); ctx.lineTo(sx+drift+2,sy-len); ctx.stroke();
+  }
+  var soot=ctx.createLinearGradient(0,h,0,h*0.72);                  // פיח ליד המנוע
+  soot.addColorStop(0,"rgba(38,36,34,0.88)"); soot.addColorStop(1,"rgba(38,36,34,0)");
+  ctx.fillStyle=soot; ctx.fillRect(0,h*0.72,w,h*0.28);
+  speckle(ctx,w,h*0.24,900,rand,["#2c2a28","#4a4642"],0.3,3);
+}
+function drawPlaneRough(ctx,w,h){
+  var rand=seededRand(4802);
+  ctx.fillStyle="rgb(118,118,118)"; ctx.fillRect(0,0,w,h);          // צבע חצי־מבריק
+  speckle(ctx,w,h,3600,rand,["#8c8c8c","#a6a6a6"],0.3,3);
+  planePanelLines(ctx,w,h,rand,"rgba(190,190,190,0.8)");
+  for(var s=0;s<34;s++){ var sx=rand()*w, sy=rand()*h, len=90+rand()*340;
+    ctx.strokeStyle="rgb(52,52,52)"; ctx.lineWidth=2;               // שריטה = מתכת חלקה
+    ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(sx+(rand()-0.5)*26,sy-len); ctx.stroke(); }
+  var soot=ctx.createLinearGradient(0,h,0,h*0.72);
+  soot.addColorStop(0,"rgb(244,244,244)"); soot.addColorStop(1,"rgba(244,244,244,0)");
+  ctx.fillStyle=soot; ctx.fillRect(0,h*0.72,w,h*0.28);              // פיח מחוספס
+}
+function drawPlaneMetal(ctx,w,h){
+  var rand=seededRand(4803);
+  ctx.fillStyle="rgb(36,36,36)"; ctx.fillRect(0,0,w,h);             // צבע כמעט לא מתכתי
+  for(var s=0;s<34;s++){ var sx=rand()*w, sy=rand()*h, len=90+rand()*340;
+    ctx.strokeStyle="rgb(242,242,242)"; ctx.lineWidth=2;            // מתכת חשופה בשריטה
+    ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(sx+(rand()-0.5)*26,sy-len); ctx.stroke(); }
+  ctx.fillStyle="rgb(150,150,150)"; ctx.fillRect(0,h*0.60,w,h*0.045);
+}
+function drawPlaneNormal(ctx,w,h){
+  var rand=seededRand(4804); flatNormal(ctx,w,h);
+  planePanelLines(ctx,w,h,rand,"rgb(128,168,255)");
+  ctx.fillStyle="rgb(150,150,255)";
+  for(var i=1;i<9;i++){ var y=i*h/9;
+    for(var x=8;x<w;x+=22){ ctx.beginPath(); ctx.arc(x,y-6,2,0,7); ctx.fill();
+      ctx.beginPath(); ctx.arc(x,y+6,2,0,7); ctx.fill(); } }
+}
+/* מפת סביבה: שמיים בהירים למעלה, ים ועיר למטה — כדי שזכוכית ומתכת ישקפו משהו */
+function drawEnv(ctx,w,h){
+  var grd=ctx.createLinearGradient(0,0,0,h);
+  grd.addColorStop(0,"#2e6db4"); grd.addColorStop(0.34,"#7db3dd");
+  grd.addColorStop(0.5,"#dcebf5"); grd.addColorStop(0.54,"#9db8c4");
+  grd.addColorStop(0.66,"#5d7d8a"); grd.addColorStop(1,"#4c5548");
+  ctx.fillStyle=grd; ctx.fillRect(0,0,w,h);
+  var sunG=ctx.createRadialGradient(w*0.72,h*0.36,2,w*0.72,h*0.36,90);
+  sunG.addColorStop(0,"rgba(255,250,230,1)"); sunG.addColorStop(0.25,"rgba(255,240,200,0.75)");
+  sunG.addColorStop(1,"rgba(255,240,200,0)");
+  ctx.fillStyle=sunG; ctx.fillRect(0,0,w,h);
+  var rand=seededRand(4901);
+  ctx.fillStyle="rgba(226,218,196,0.9)";                            // צללית עיר באופק
+  for(var x=0;x<w;x+=7){ var bh=6+rand()*30; ctx.fillRect(x,h*0.54-bh,6,bh); }
+  ctx.fillStyle="rgba(38,96,140,0.85)"; ctx.fillRect(0,h*0.54,w*0.42,h*0.2); // ים
+}
+
+var TEX = {
+  facade:      makeTex(512,512,drawFacade,{srgb:true}),
+  facadeRough: makeTex(512,512,drawFacadeRough),
+  facadeNormal:makeTex(512,512,drawFacadeNormal),
+  roof:        makeTex(512,512,drawRoof,{srgb:true}),
+  roofRough:   makeTex(512,512,drawRoofRough),
+  roofNormal:  makeTex(256,256,drawNoiseNormal(4203,26)),
+  glass:       makeTex(512,512,drawGlass,{srgb:true}),
+  glassRough:  makeTex(512,512,drawGlassRough),
+  glassNormal: makeTex(512,512,drawGlassNormal),
+  asphalt:     makeTex(512,512,drawAsphalt,{srgb:true}),
+  asphaltRough:makeTex(512,512,drawAsphaltRough),
+  asphaltNormal:makeTex(256,256,drawNoiseNormal(4403,34)),
+  sand:        makeTex(512,512,drawSand,{srgb:true,clampS:true}),
+  sandRough:   makeTex(512,512,drawSandRough,{clampS:true}),
+  sandNormal:  makeTex(512,512,drawSandNormal,{clampS:true}),
+  terrain:     makeTex(256,256,drawTerrainDetail,{srgb:true,repeat:[420,420]}),
+  terrainNormal:makeTex(256,256,drawNoiseNormal(4602,30),{repeat:[420,420]}),
+  container:   makeTex(256,128,drawContainer,{srgb:true}),
+  containerRough:makeTex(256,128,drawContainerRough),
+  containerNormal:makeTex(256,128,drawContainerNormal),
+  plane:       makeTex(1024,512,drawPlaneColor,{srgb:true}),
+  planeRough:  makeTex(1024,512,drawPlaneRough),
+  planeMetal:  makeTex(1024,512,drawPlaneMetal),
+  planeNormal: makeTex(1024,512,drawPlaneNormal)
+};
+(function envMap(){
+  var envTex = makeTex(512,256,drawEnv,{srgb:true});
+  envTex.mapping = THREE.EquirectangularReflectionMapping;
+  var pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromEquirectangular(envTex).texture;
+  pmrem.dispose();
+})();
+
+/* UV לפי מיקום בעולם: חלון נשאר 1.5 מ׳ בכל גודל בניין, בלי מתיחה.
+   topAvg = צבע ממוצע לגג, כדי שלא ייראו חלונות מלמעלה. */
+function worldUVMaterial(mat,tileX,tileY,key,topAvg){
+  mat.onBeforeCompile = function(shader){
+    shader.vertexShader = "varying vec3 vWPos;\nvarying vec3 vWNormal;\nvarying float vTopF;\n" +
+      shader.vertexShader.replace("#include <uv_vertex>", [
+        "#include <uv_vertex>",
+        "vec4 wp4 = vec4(position,1.0); vec3 wn3 = normal;",
+        "#ifdef USE_INSTANCING",
+        "  wp4 = instanceMatrix * wp4; wn3 = mat3(instanceMatrix) * wn3;",
+        "#endif",
+        "wp4 = modelMatrix * wp4;",
+        "vWPos = wp4.xyz; vWNormal = normalize(mat3(modelMatrix) * wn3);",
+        "vTopF = step(0.6, vWNormal.y);",
+        "vec3 an3 = abs(vWNormal); vec2 wuv;",
+        "if(an3.y > an3.x && an3.y > an3.z) wuv = vWPos.xz;",
+        "else if(an3.x > an3.z) wuv = vec2(vWPos.z, vWPos.y);",
+        "else wuv = vec2(vWPos.x, vWPos.y);",
+        "wuv /= vec2(" + tileX.toFixed(1) + "," + tileY.toFixed(1) + ");",
+        "#ifdef USE_MAP", "vMapUv = wuv;", "#endif",
+        "#ifdef USE_ROUGHNESSMAP", "vRoughnessMapUv = wuv;", "#endif",
+        "#ifdef USE_NORMALMAP", "vNormalMapUv = wuv;", "#endif"
+      ].join("\n"));
+    if(topAvg){
+      shader.fragmentShader = "varying vec3 vWPos;\nvarying vec3 vWNormal;\nvarying float vTopF;\n" +
+        shader.fragmentShader
+        .replace("#include <map_fragment>",
+          "if(vTopF > 0.5){ diffuseColor.rgb *= vec3(" + topAvg + "); }" +
+          "else { diffuseColor *= texture2D(map, vMapUv); }")
+        .replace("#include <roughnessmap_fragment>",
+          "float roughnessFactor = roughness;" +
+          "if(vTopF > 0.5){ roughnessFactor = 0.85; }" +
+          "else { roughnessFactor *= texture2D(roughnessMap, vRoughnessMapUv).g; }")
+        .replace("#include <normal_fragment_maps>",
+          "if(vTopF < 0.5){ #include <normal_fragment_maps> }");
+    }
+  };
+  mat.customProgramCacheKey = function(){ return key; };
+  return mat;
+}
+/* בניינים: UV מקומי לפי קנה־המידה של כל instance, חזית בצדדים וגג מאובק למעלה */
+function buildingMaterial(){
+  var mat = new THREE.MeshStandardMaterial({
+    map:TEX.facade, roughnessMap:TEX.facadeRough, normalMap:TEX.facadeNormal,
+    roughness:1, metalness:0, envMapIntensity:0.35 });
+  mat.onBeforeCompile = function(shader){
+    shader.uniforms.uRoofMap = { value:TEX.roof };
+    shader.uniforms.uRoofRough = { value:TEX.roofRough };
+    shader.vertexShader = "varying float vIsRoof;\n" +
+      shader.vertexShader.replace("#include <uv_vertex>", [
+        "#include <uv_vertex>",
+        "vec3 iScale = vec3(1.0);",
+        "#ifdef USE_INSTANCING",
+        "  iScale = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));",
+        "#endif",
+        "vIsRoof = step(0.5, normal.y);",
+        "float floorY = (position.y + 0.5) * iScale.y - 5.0;",   // 5 מ׳ קבורים מתחת לקרקע
+        "vec2 buv;",
+        "if(abs(normal.y) > 0.5) buv = vec2(position.x*iScale.x, position.z*iScale.z) / 24.0;",
+        "else if(abs(normal.x) > 0.5) buv = vec2(position.z*iScale.z, floorY) / vec2(12.0, 10.5);",
+        "else buv = vec2(position.x*iScale.x, floorY) / vec2(12.0, 10.5);",
+        "vMapUv = buv; vRoughnessMapUv = buv; vNormalMapUv = buv;"
+      ].join("\n"));
+    shader.fragmentShader =
+      "uniform sampler2D uRoofMap;\nuniform sampler2D uRoofRough;\nvarying float vIsRoof;\n" +
+      shader.fragmentShader
+      .replace("#include <map_fragment>",
+        "diffuseColor *= (vIsRoof > 0.5 ? texture2D(uRoofMap, vMapUv) : texture2D(map, vMapUv));")
+      .replace("#include <roughnessmap_fragment>",
+        "float roughnessFactor = roughness;" +
+        "roughnessFactor *= (vIsRoof > 0.5 ? texture2D(uRoofRough, vRoughnessMapUv).g" +
+        " : texture2D(roughnessMap, vRoughnessMapUv).g);")
+      .replace("#include <normal_fragment_maps>",
+        "if(vIsRoof < 0.5){ #include <normal_fragment_maps> }");
+  };
+  mat.customProgramCacheKey = function(){ return "building-pbr"; };
+  return mat;
+}
+function glassMaterial(tint,key){
+  return worldUVMaterial(new THREE.MeshStandardMaterial({
+    color:tint, map:TEX.glass, roughnessMap:TEX.glassRough, normalMap:TEX.glassNormal,
+    roughness:1, metalness:0.88, envMapIntensity:1.35 }), 12, 14, key, "0.35,0.46,0.54");
+}
+
 var MAT = {
-  white: new THREE.MeshLambertMaterial({ color:0xf4efe4 }),
-  stone: new THREE.MeshLambertMaterial({ color:0xd9c6a3 }),
-  glass: new THREE.MeshLambertMaterial({ color:0x7fb2cc }),
-  darkGlass: new THREE.MeshLambertMaterial({ color:0x33566b }),
-  gold: new THREE.MeshLambertMaterial({ color:0xd9a83c }),
-  green: new THREE.MeshLambertMaterial({ color:0x3e7d3a }),
-  pitch: new THREE.MeshLambertMaterial({ color:0x2f9e44 }),
-  concrete: new THREE.MeshLambertMaterial({ color:0xb9bdc0 }),
-  asphalt: new THREE.MeshLambertMaterial({ color:0x3c4046 }),
-  sand: new THREE.MeshLambertMaterial({ color:0xe8d49c }),
-  rock: new THREE.MeshLambertMaterial({ color:0x8d8578 }),
-  red: new THREE.MeshLambertMaterial({ color:0xb03a30 }),
-  trunk: new THREE.MeshLambertMaterial({ color:0x6b4a2f })
+  white: new THREE.MeshStandardMaterial({ color:0xf4efe4, roughness:0.85, metalness:0, envMapIntensity:0.35 }),
+  stone: new THREE.MeshStandardMaterial({ color:0xd9c6a3, roughness:0.92, metalness:0, envMapIntensity:0.3 }),
+  glass: glassMaterial(0xffffff,"glass-pbr"),
+  darkGlass: glassMaterial(0x7d99aa,"darkglass-pbr"),
+  gold: new THREE.MeshStandardMaterial({ color:0xd9a83c, roughness:0.3, metalness:0.88, envMapIntensity:1.25 }),
+  green: new THREE.MeshStandardMaterial({ color:0x3e7d3a, roughness:0.95, metalness:0, envMapIntensity:0.25 }),
+  pitch: new THREE.MeshStandardMaterial({ color:0x2f9e44, roughness:0.96, metalness:0, envMapIntensity:0.2 }),
+  concrete: new THREE.MeshStandardMaterial({ color:0xb9bdc0, roughness:0.92, metalness:0, envMapIntensity:0.3 }),
+  asphalt: worldUVMaterial(new THREE.MeshStandardMaterial({
+    map:TEX.asphalt, roughnessMap:TEX.asphaltRough, normalMap:TEX.asphaltNormal,
+    roughness:1, metalness:0, envMapIntensity:0.25 }), 18, 18, "asphalt-pbr"),
+  sand: new THREE.MeshStandardMaterial({
+    map:TEX.sand, roughnessMap:TEX.sandRough, normalMap:TEX.sandNormal,
+    roughness:1, metalness:0, envMapIntensity:0.55 }),
+  path: new THREE.MeshStandardMaterial({ color:0xe8d49c, roughness:0.96, metalness:0, envMapIntensity:0.25 }),
+  rock: new THREE.MeshStandardMaterial({ color:0x8d8578, roughness:0.97, metalness:0, flatShading:true, envMapIntensity:0.2 }),
+  red: new THREE.MeshStandardMaterial({ color:0xb03a30, roughness:0.52, metalness:0.35, envMapIntensity:0.7 }),
+  trunk: new THREE.MeshStandardMaterial({ color:0x6b4a2f, roughness:0.97, metalness:0 }),
+  building: buildingMaterial(),
+  roof: worldUVMaterial(new THREE.MeshStandardMaterial({
+    map:TEX.roof, roughnessMap:TEX.roofRough, normalMap:TEX.roofNormal,
+    roughness:1, metalness:0, envMapIntensity:0.3 }), 24, 24, "roof-pbr"),
+  foliage: new THREE.MeshStandardMaterial({ color:0xffffff, roughness:0.96, metalness:0, flatShading:true, envMapIntensity:0.2 }),
+  heater: new THREE.MeshStandardMaterial({ color:0xf2f2ee, roughness:0.42, metalness:0.45, envMapIntensity:0.8 }),
+  container: new THREE.MeshStandardMaterial({
+    map:TEX.container, roughnessMap:TEX.containerRough, normalMap:TEX.containerNormal,
+    roughness:1, metalness:0.4, envMapIntensity:0.65 }),
+  river: new THREE.MeshStandardMaterial({ color:0x2b7fa8, roughness:0.22, metalness:0, envMapIntensity:1.0 })
 };
 var unitBox = new THREE.BoxGeometry(1,1,1);
 function box(mat,w,h,d,x,y,z,yaw,parent){
@@ -377,7 +811,7 @@ function cyl(mat,rt,rb,h,x,y,z,seg,parent){
 }
 
 /* ים */
-var sea=new THREE.Mesh(new THREE.PlaneGeometry(34000,34000), new THREE.MeshLambertMaterial({color:0x1d6fa8}));
+var sea=new THREE.Mesh(new THREE.PlaneGeometry(34000,34000), new THREE.MeshStandardMaterial({color:0x1d6fa8,roughness:0.16,metalness:0,envMapIntensity:1.1}));
 sea.rotation.x=-Math.PI/2; sea.position.set(-2500,0,0); scene.add(sea);
 
 /* קרקע עם גובה וצבעי קודקוד: חול, עיר, כרמל ירוק, סלע תלול */
@@ -402,20 +836,22 @@ sea.rotation.x=-Math.PI/2; sea.position.set(-2500,0,0); scene.add(sea);
   }
   geo.setAttribute("color", new THREE.BufferAttribute(colors,3));
   geo.computeVertexNormals();
-  scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({vertexColors:true})));
+  scene.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({vertexColors:true,map:TEX.terrain,normalMap:TEX.terrainNormal,roughness:0.97,metalness:0,envMapIntensity:0.25})));
 })();
 
 /* חוף חול 60 מ׳, שוברי גלים, טיילת דקלים */
 (function beachAndBreakwaters(){
-  var pts=[], idx=[], n=0;
+  var pts=[], uvs=[], idx=[], n=0;
   for(var z=-700;z<=6100;z+=100){
     var cx=coastX(z);
     pts.push(cx-6,1.1,z, cx+62,2.2,z);
+    uvs.push(0,z/62, 1,z/62);
     if(n>0){ var a=(n-1)*2; idx.push(a,a+1,a+2, a+1,a+3,a+2); }
     n++;
   }
   var g=new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pts,3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs,2));
   g.setIndex(idx); g.computeVertexNormals();
   scene.add(new THREE.Mesh(g,MAT.sand));
   var bw=[];
@@ -464,7 +900,7 @@ function addInstancedByTile(geo,mat,list,fill,colorFn){
 /* בניינים: אלפי בלוקים לבנים, מרפסות, גגות, דודי שמש */
 var COUNTS={ buildings:CITY.buildings.length, trees:CITY.trees.length };
 (function buildBuildings(){
-  var inst=instanced(unitBox,new THREE.MeshLambertMaterial({color:0xffffff}),CITY.buildings,function(b,e){
+  var inst=instanced(unitBox,MAT.building,CITY.buildings,function(b,e){
     e.set(0,b.yaw,0); return [b.x,b.y+b.h/2-2.5,b.z,b.w,b.h+5,b.d];
   },function(b,col){
     if(b.downtown&&b.tone<0.45) col.setHex(0xdcc7a4);
@@ -485,10 +921,10 @@ var COUNTS={ buildings:CITY.buildings.length, trees:CITY.trees.length };
     }
   });
   COUNTS.roofs=roofs.length; COUNTS.heaters=heaters.length; COUNTS.balconies=balconies.length;
-  addInstancedByTile(unitBox,new THREE.MeshLambertMaterial({color:0xffffff}),roofs,function(r,e){
+  addInstancedByTile(unitBox,MAT.roof,roofs,function(r,e){
     e.set(0,r.yaw,0); return [r.x,r.y+0.3,r.z,r.w,0.7,r.d];
-  },function(r,col){ col.setHSL(0.08,0.12,0.55+r.tone*0.18); });
-  addInstancedByTile(new THREE.CylinderGeometry(0.75,0.75,2.4,8),MAT.white,heaters,function(h,e){
+  },function(r,col){ col.setHSL(0.08,0.08,0.84+r.tone*0.14); });
+  addInstancedByTile(new THREE.CylinderGeometry(0.75,0.75,2.4,8),MAT.heater,heaters,function(h,e){
     e.set(0,h.yaw,Math.PI/2); return [h.x,h.y,h.z,1,1,1];
   });
   addInstancedByTile(unitBox,MAT.concrete,balconies,function(b,e){
@@ -501,7 +937,7 @@ var COUNTS={ buildings:CITY.buildings.length, trees:CITY.trees.length };
   addInstancedByTile(new THREE.CylinderGeometry(0.22,0.32,3.4,6),MAT.trunk,CITY.trees,function(t,e){
     e.set(0,0,0); return [t.x,t.y+1.7*t.s,t.z,t.s,t.s,t.s];
   });
-  addInstancedByTile(new THREE.IcosahedronGeometry(2.5,0),new THREE.MeshLambertMaterial({color:0xffffff}),CITY.trees,function(t,e){
+  addInstancedByTile(new THREE.IcosahedronGeometry(2.5,0),MAT.foliage,CITY.trees,function(t,e){
     e.set(0,t.tone*3,0); return [t.x,t.y+(3.4+1.9)*t.s,t.z,t.s,t.s*1.15,t.s];
   },function(t,col){ col.setHSL(0.32,0.42,0.24+t.tone*0.14); });
   var palms=[];
@@ -535,7 +971,7 @@ var COUNTS={ buildings:CITY.buildings.length, trees:CITY.trees.length };
     riverSegs.push({x:(rp[i-1][0]+rp[i][0])/2,z:(rp[i-1][1]+rp[i][1])/2,y:2.6,
       len:Math.hypot(rp[i][0]-rp[i-1][0],rp[i][1]-rp[i-1][1])+4,yaw:-Math.atan2(rp[i][1]-rp[i-1][1],rp[i][0]-rp[i-1][0])});
   }
-  scene.add(instanced(unitBox,new THREE.MeshLambertMaterial({color:0x2b7fa8}),riverSegs,function(s,e){
+  scene.add(instanced(unitBox,MAT.river,riverSegs,function(s,e){
     e.set(0,s.yaw,0); return [s.x,s.y,s.z,s.len,0.8,52];
   }));
 })();
@@ -575,7 +1011,7 @@ var COUNTS={ buildings:CITY.buildings.length, trees:CITY.trees.length };
     var width=330-i*16;
     box(MAT.stone,96,10,width,p.x,y+2,p.z,0);
     box(MAT.green,92,3,width-14,p.x,y+8,p.z,0);
-    box(MAT.sand,94,3.4,17,p.x,y+8.4,p.z,0);
+    box(MAT.path,94,3.4,17,p.x,y+8.4,p.z,0);
     for(var s=-1;s<=1;s+=2) cyl(MAT.green,5,6,11,p.x,p.y||y+13,p.z+s*(width/2-22),8);
   }
   var top=atCoast(950,-250), ty=terrainHeight(top.x,top.z);
@@ -619,7 +1055,7 @@ var COUNTS={ buildings:CITY.buildings.length, trees:CITY.trees.length };
     containers.push({x:cx,z:cz,y:p.y+8+stack*5.4,yaw:0.12,tone:rand()});
   }
   COUNTS.containers=containers.length;
-  scene.add(instanced(unitBox,new THREE.MeshLambertMaterial({color:0xffffff}),containers,function(c,e){
+  scene.add(instanced(unitBox,MAT.container,containers,function(c,e){
     e.set(0,c.yaw,0); return [c.x,c.y,c.z,24,5.2,6];
   },function(c,col){ col.setHex(palette[Math.floor(c.tone*palette.length)]); }));
   for(var k=0;k<8;k++){
@@ -633,7 +1069,7 @@ var COUNTS={ buildings:CITY.buildings.length, trees:CITY.trees.length };
     var sp=atCoast(-330,-2400+s2*620);
     box(MAT.red,46,17,300,sp.x,7,sp.z,0.1);
     box(MAT.white,38,26,44,sp.x,27,sp.z+105,0.1);
-    for(var cc=0;cc<5;cc++) box(new THREE.MeshLambertMaterial({color:palette[cc]}),40,11,42,sp.x,21,sp.z-95+cc*46,0.1);
+    for(var cc=0;cc<5;cc++) box(new THREE.MeshStandardMaterial({color:palette[cc],roughness:0.55,metalness:0.3,envMapIntensity:0.6}),40,11,42,sp.x,21,sp.z-95+cc*46,0.1);
   }
   var m=landmarkPos("marina");
   box(MAT.concrete,230,4,420,m.x,m.y+1.5,m.z,0.1);
@@ -695,27 +1131,95 @@ var cableCars=[];
   cableCars.A=A; cableCars.B=B;
 })();
 
-/* מטוס — בדיוק כמו גרסה 1 */
+/* מטוס — שלב 4: סילון חלק באותו גודל בדיוק כמו גרסה 1
+   (מוטת כנף 12.5 מ׳, אורך ~11.3 מ׳, גובה ~2.8 מ׳), קצוות כנף ירוקים */
+var PLANE_DIMS = { span:12.5, length:11.3, height:2.8 };
 function buildPlane(){
   var g = new THREE.Group();
-  var bodyMat = new THREE.MeshLambertMaterial({ color: 0xe8edf2 });
-  var accent  = new THREE.MeshLambertMaterial({ color: 0x1d7a4f });
-  var dark    = new THREE.MeshLambertMaterial({ color: 0x22303c });
-  var fus = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.45, 9, 14), bodyMat);
-  fus.rotation.x = Math.PI/2; g.add(fus);
-  var nose = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.8, 14), accent);
-  nose.rotation.x = -Math.PI/2; nose.position.z = -5.3; g.add(nose);
-  var canopy = new THREE.Mesh(new THREE.SphereGeometry(0.78, 14, 10), dark);
-  canopy.scale.set(0.9, 0.75, 1.9); canopy.position.set(0, 0.62, -1.2); g.add(canopy);
-  var wing = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.18, 1.9), bodyMat);
-  wing.position.set(0, -0.15, -0.6); g.add(wing);
-  var tipL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.2, 1.9), accent);
-  tipL.position.set(-5.6, -0.15, -0.6); g.add(tipL);
-  var tipR = tipL.clone(); tipR.position.x = 5.6; g.add(tipR);
-  var tailWing = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.15, 1.2), bodyMat);
-  tailWing.position.set(0, 0.35, 4.1); g.add(tailWing);
-  var fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.9, 1.5), accent);
-  fin.position.set(0, 1.05, 4.1); g.add(fin);
+  function wingTex(src){
+    var t = new THREE.CanvasTexture(src.userData.canvas);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(0.16,0.16); t.anisotropy = MAX_ANISO;
+    if(src.colorSpace === THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+  var paintMat = new THREE.MeshStandardMaterial({
+    map:TEX.plane, roughnessMap:TEX.planeRough, metalnessMap:TEX.planeMetal,
+    normalMap:TEX.planeNormal, roughness:1, metalness:1, envMapIntensity:0.95 });
+  var wingMat = new THREE.MeshStandardMaterial({
+    map:wingTex(TEX.plane), roughnessMap:wingTex(TEX.planeRough),
+    metalnessMap:wingTex(TEX.planeMetal), normalMap:wingTex(TEX.planeNormal),
+    roughness:1, metalness:1, envMapIntensity:0.95 });
+  var accent = new THREE.MeshStandardMaterial({ color:0x1d7a4f, roughness:0.36, metalness:0.4, envMapIntensity:0.9 });
+  var darkMetal = new THREE.MeshStandardMaterial({ color:0x3a4148, roughness:0.42, metalness:0.85, envMapIntensity:0.9 });
+  var canopyMat = new THREE.MeshPhysicalMaterial({
+    color:0x1c3548, roughness:0.07, metalness:0, clearcoat:1, clearcoatRoughness:0.08,
+    envMapIntensity:1.6 });
+
+  /* גוף מעוגל ב־lathe: חרטום מעוגל, גוף רחב באמצע, זנב מתחדד למנוע */
+  var profile = [
+    [0.16,-4.7],[0.34,-4.45],[0.52,-3.9],[0.68,-3.0],[0.80,-1.8],[0.85,-0.6],
+    [0.85,0.8],[0.82,2.2],[0.74,3.4],[0.60,4.5],[0.42,5.4],[0.20,6.0],[0.02,6.2]
+  ].map(function(p){ return new THREE.Vector2(p[0],p[1]); });
+  var fusGeo = new THREE.LatheGeometry(profile, 28);
+  fusGeo.rotateX(-Math.PI/2);                 // ציר הגוף לאורך z, חרטום ל־-z
+  g.add(new THREE.Mesh(fusGeo, paintMat));
+
+  var noseTip = new THREE.Mesh(new THREE.ConeGeometry(0.2,0.55,16), accent);
+  noseTip.rotation.x = -Math.PI/2; noseTip.position.z = -6.05; g.add(noseTip);
+
+  var canopy = new THREE.Mesh(new THREE.SphereGeometry(0.8,24,16), canopyMat);
+  canopy.scale.set(0.72,0.62,1.85); canopy.position.set(0,0.58,-1.35); g.add(canopy);
+
+  /* כנף דקה ומשוכה לאחור, עם קצוות ירוקים */
+  function extrudeShape(pts,thick){
+    var shape = new THREE.Shape();
+    shape.moveTo(pts[0][0],pts[0][1]);
+    for(var i=1;i<pts.length;i++) shape.lineTo(pts[i][0],pts[i][1]);
+    var geo = new THREE.ExtrudeGeometry(shape,{depth:thick,bevelEnabled:true,
+      bevelThickness:0.035,bevelSize:0.035,bevelSegments:1});
+    geo.rotateX(Math.PI/2);                   // צורת הכנף למישור xz, עובי ב־y
+    return geo;
+  }
+  var wing = new THREE.Mesh(extrudeShape([
+    [-6.25,-0.55],[-0.7,-1.7],[0.7,-1.7],[6.25,-0.55],
+    [6.25,0.45],[0.7,0.5],[-0.7,0.5],[-6.25,0.45]],0.15), wingMat);
+  wing.position.y = -0.08; g.add(wing);
+  [-1,1].forEach(function(side){
+    var tip = new THREE.Mesh(extrudeShape([
+      [side*4.85,-0.83],[side*6.25,-0.55],[side*6.25,0.45],[side*4.85,0.46]],0.185), accent);
+    tip.position.y = -0.06; g.add(tip);
+  });
+  var tailWing = new THREE.Mesh(extrudeShape([
+    [-2.2,3.95],[-0.45,3.6],[0.45,3.6],[2.2,3.95],
+    [2.2,4.65],[0.45,4.8],[-0.45,4.8],[-2.2,4.65]],0.11), wingMat);
+  tailWing.position.y = 0.42; g.add(tailWing);
+
+  /* מייצב כיוון ירוק */
+  var finShape = new THREE.Shape();
+  finShape.moveTo(3.15,0.3); finShape.lineTo(4.05,1.95);
+  finShape.lineTo(4.85,1.95); finShape.lineTo(4.8,0.3); finShape.closePath();
+  var finGeo = new THREE.ExtrudeGeometry(finShape,{depth:0.15,bevelEnabled:true,
+    bevelThickness:0.03,bevelSize:0.03,bevelSegments:1});
+  finGeo.rotateY(-Math.PI/2); finGeo.translate(0.075,0,0);
+  g.add(new THREE.Mesh(finGeo, accent));
+
+  /* כונסי אוויר ופליטת מנוע עם פיח */
+  [-1,1].forEach(function(side){
+    var intake = new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.38,1.9,18), accent);
+    intake.rotation.x = Math.PI/2; intake.position.set(side*0.8,-0.28,0.85); g.add(intake);
+    var mouth = new THREE.Mesh(new THREE.CircleGeometry(0.3,18),
+      new THREE.MeshStandardMaterial({color:0x0d1216,roughness:0.9,metalness:0.2}));
+    mouth.position.set(side*0.8,-0.28,-0.11); mouth.rotation.y = Math.PI; g.add(mouth);
+  });
+  var exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.27,0.36,0.75,18), darkMetal);
+  exhaust.rotation.x = Math.PI/2; exhaust.position.z = 4.85; g.add(exhaust);
+  var nozzle = new THREE.Mesh(new THREE.CircleGeometry(0.24,18),
+    new THREE.MeshStandardMaterial({color:0x14100e,roughness:0.95,metalness:0.3}));
+  nozzle.position.z = 5.23; g.add(nozzle);
+
+  var antenna = new THREE.Mesh(new THREE.BoxGeometry(0.05,0.42,0.3), darkMetal);
+  antenna.position.set(0,1.0,1.6); antenna.rotation.x = 0.35; g.add(antenna);
   return g;
 }
 var plane = buildPlane();
