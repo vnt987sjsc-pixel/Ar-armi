@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>טיסה מעל חיפה</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100dvh;overflow:hidden;background:#87b5d9;font-family:-apple-system,system-ui,"Segoe UI",Arial,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+  #scene{position:fixed;inset:0}
+  canvas{display:block}
+  .hud{position:fixed;z-index:10;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.55);pointer-events:none}
+  #marker{top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 12px);font-size:15px;font-weight:700;background:rgba(10,40,70,.45);padding:5px 12px;border-radius:999px}
+  #gauges{top:calc(env(safe-area-inset-top,0px) + 8px);left:calc(env(safe-area-inset-left,0px) + 12px);direction:ltr;text-align:left;background:rgba(10,40,70,.45);padding:6px 12px;border-radius:12px;font-size:15px;line-height:1.35;font-variant-numeric:tabular-nums}
+  #gauges b{font-size:20px}
+  #help{bottom:calc(env(safe-area-inset-bottom,0px) + 8px);left:50%;transform:translateX(-50%);font-size:12.5px;background:rgba(10,40,70,.4);padding:4px 12px;border-radius:999px;white-space:nowrap;max-width:96vw;overflow:hidden;text-overflow:ellipsis}
+  /* joystick (left in RTL page = physical left via left:) */
+  #joy{position:fixed;z-index:20;left:calc(env(safe-area-inset-left,0px) + 22px);bottom:calc(env(safe-area-inset-bottom,0px) + 46px);width:128px;height:128px;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.55)}
+  #joyKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,255,255,.75);box-shadow:0 2px 8px rgba(0,0,0,.35)}
+  #joyLabel{position:absolute;left:0;right:0;top:-24px;text-align:center;color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+  /* throttle (physical right) */
+  #thr{position:fixed;z-index:20;right:calc(env(safe-area-inset-right,0px) + 26px);bottom:calc(env(safe-area-inset-bottom,0px) + 46px);width:54px;height:190px;border-radius:27px;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.55)}
+  #thrFill{position:absolute;left:0;right:0;bottom:0;border-radius:27px;background:rgba(64,190,255,.55)}
+  #thrKnob{position:absolute;left:50%;width:64px;height:34px;margin-left:-32px;border-radius:17px;background:rgba(255,255,255,.85);box-shadow:0 2px 8px rgba(0,0,0,.35);text-align:center;line-height:34px;font-size:13px;font-weight:700;color:#0a3a5c;direction:ltr}
+  #thrLabel{position:absolute;left:-14px;right:-14px;top:-24px;text-align:center;color:#fff;font-size:13px;font-weight:600;text-shadow:0 1px 4px rgba(0,0,0,.6)}
+  .yawBtn{position:fixed;z-index:20;bottom:calc(env(safe-area-inset-bottom,0px) + 46px);width:52px;height:52px;border-radius:50%;border:2px solid rgba(255,255,255,.55);background:rgba(255,255,255,.18);color:#fff;font-size:22px;line-height:48px;text-align:center}
+  #yawL{right:calc(env(safe-area-inset-right,0px) + 160px)}
+  #yawR{right:calc(env(safe-area-inset-right,0px) + 98px)}
+  @media (orientation:portrait){
+    #thr{height:150px}
+    #help{display:none}
+  }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div class="hud" id="marker">טיסה מעל חיפה · גרסה 1 · בסיס</div>
+<div class="hud" id="gauges"><b id="speed">0</b> km/h<br><span id="alt">0</span> m</div>
+<div class="hud" id="help">ג׳ויסטיק: הטיה וטיפוס · מצערת מימין · חצים/WASD · Q/E סבסוב · Shift/Ctrl מצערת</div>
+<div id="joy"><div id="joyLabel">היגוי</div><div id="joyKnob"></div></div>
+<div class="yawBtn" id="yawL">⟲</div>
+<div class="yawBtn" id="yawR">⟳</div>
+<div id="thr"><div id="thrLabel">מצערת</div><div id="thrFill"></div><div id="thrKnob">28%</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.158.0/three.min.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   טיסה מעל חיפה — שלב 1: בסיס
+   מבנה הקוד (חשוב לשלבים הבאים):
+   1) FLIGHT  — מודל הטיסה והשליטה. לא נוגעים בו בשלבי גרפיקה.
+   2) WORLD   — בניית העולם (קרקע, ים, בניינים). זה מה שיוחלף בחיפה.
+   3) CAMERA  — מצלמת מעקב מאחורי המטוס.
+   4) RENDER  — לולאת הציור.
+   ============================================================ */
+
+/* ---------- 1) FLIGHT: מצב ושליטה ---------- */
+var FLIGHT = {
+  maxSpeedKmh: 900,
+  minSpeedKmh: 90,
+  speedKmh: 250,
+  throttle: 0.28,          // 0..1
+  pitchRate: 0.85,         // rad/s at full input
+  rollRate: 1.9,
+  yawRate: 0.45,
+  input: { pitch: 0, roll: 0, yaw: 0 }  // -1..1, filled by keyboard/touch
+};
+
+var keys = {};
+window.addEventListener("keydown", function(e){ keys[e.code] = true; if(e.code.indexOf("Arrow")===0) e.preventDefault(); });
+window.addEventListener("keyup",   function(e){ keys[e.code] = false; });
+
+function readKeyboard(dt){
+  var p = 0, r = 0, y = 0;
+  if(keys.ArrowUp   || keys.KeyW) p += 1;   // nose up
+  if(keys.ArrowDown || keys.KeyS) p -= 1;
+  if(keys.ArrowLeft || keys.KeyA) r += 1;   // bank left
+  if(keys.ArrowRight|| keys.KeyD) r -= 1;
+  if(keys.KeyQ) y += 1;
+  if(keys.KeyE) y -= 1;
+  if(keys.ShiftLeft || keys.ShiftRight) FLIGHT.throttle += dt * 0.45;
+  if(keys.ControlLeft || keys.ControlRight) FLIGHT.throttle -= dt * 0.45;
+  FLIGHT.throttle = Math.max(0, Math.min(1, FLIGHT.throttle));
+  return { pitch: p, roll: r, yaw: y };
+}
+
+/* Touch input state, merged with keyboard each frame */
+var touch = { pitch: 0, roll: 0, yaw: 0 };
+
+function stepFlight(plane, dt){
+  var kb = readKeyboard(dt);
+  var pitch = clamp(kb.pitch + touch.pitch, -1, 1);
+  var roll  = clamp(kb.roll  + touch.roll,  -1, 1);
+  var yaw   = clamp(kb.yaw   + touch.yaw,   -1, 1);
+
+  // Rotate in plane-local axes: X=pitch, Y=yaw, Z=roll (nose = -Z)
+  var q = new THREE.Quaternion();
+  q.setFromEuler(new THREE.Euler(
+    pitch * FLIGHT.pitchRate * dt,
+    yaw   * FLIGHT.yawRate   * dt,
+    roll  * FLIGHT.rollRate  * dt,
+    "YXZ"
+  ));
+  plane.quaternion.multiply(q).normalize();
+
+  // Banked turn: rolling also turns the nose (like a real plane)
+  var right = new THREE.Vector3(1,0,0).applyQuaternion(plane.quaternion);
+  var turn = -right.y * 0.55 * dt;               // right wing down -> turn right
+  var qTurn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0), turn);
+  plane.quaternion.premultiply(qTurn).normalize();
+
+  // Speed eases toward throttle setting, capped at 900 km/h
+  var target = FLIGHT.minSpeedKmh + FLIGHT.throttle * (FLIGHT.maxSpeedKmh - FLIGHT.minSpeedKmh);
+  FLIGHT.speedKmh += (target - FLIGHT.speedKmh) * Math.min(1, dt * 0.55);
+  FLIGHT.speedKmh = clamp(FLIGHT.speedKmh, 0, FLIGHT.maxSpeedKmh);
+
+  var fwd = new THREE.Vector3(0,0,-1).applyQuaternion(plane.quaternion);
+  plane.position.addScaledVector(fwd, FLIGHT.speedKmh / 3.6 * dt);
+
+  // Gentle floor: never crash, skim and lift
+  if(plane.position.y < 18){
+    plane.position.y = 18;
+    var up = new THREE.Vector3(0,1,0).applyQuaternion(plane.quaternion);
+    if(fwd.y < 0.05){
+      var qLift = new THREE.Quaternion().setFromAxisAngle(right, -0.35 * dt);
+      plane.quaternion.premultiply(qLift).normalize();
+    }
+  }
+  if(plane.position.y > 4000) plane.position.y = 4000;
+}
+function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+
+/* ---------- 2) WORLD: קרקע, ים, בנייני קופסה, מטוס ---------- */
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87b5d9);
+scene.fog = new THREE.Fog(0x9fc3e2, 2500, 14000);
+
+var camera = new THREE.PerspectiveCamera(62, innerWidth/innerHeight, 0.5, 30000);
+var renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.getElementById("scene").appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x8a7f63, 0.95));
+var sun = new THREE.DirectionalLight(0xfff2d8, 1.6);
+sun.position.set(-3000, 4000, 1500);
+scene.add(sun);
+
+// Flat sea (west, x<0) and flat ground (east, x>0); coastline along x=0
+var sea = new THREE.Mesh(
+  new THREE.PlaneGeometry(16000, 24000),
+  new THREE.MeshLambertMaterial({ color: 0x1d6fa8 })
+);
+sea.rotation.x = -Math.PI/2; sea.position.set(-8000, 0, 0);
+scene.add(sea);
+
+var ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(16000, 24000),
+  new THREE.MeshLambertMaterial({ color: 0x9aa86b })
+);
+ground.rotation.x = -Math.PI/2; ground.position.set(8000, 0.4, 0);
+scene.add(ground);
+
+var beach = new THREE.Mesh(
+  new THREE.PlaneGeometry(90, 24000),
+  new THREE.MeshLambertMaterial({ color: 0xe6d29a })
+);
+beach.rotation.x = -Math.PI/2; beach.position.set(20, 0.7, 0);
+scene.add(beach);
+
+// Box buildings on the land side, deterministic layout (same city every load)
+function seededRand(seed){ return function(){ seed = (seed*1103515245 + 12345) % 2147483648; return seed/2147483648; }; }
+var rand = seededRand(20261231);
+var boxGeo = new THREE.BoxGeometry(1,1,1);
+var palette = [0xf2ede2, 0xe8e0cf, 0xdfe6ea, 0xf5f0e6, 0xe3d5bd];
+var mats = palette.map(function(c){ return new THREE.MeshLambertMaterial({ color: c }); });
+for(var i=0;i<260;i++){
+  var w = 26 + rand()*46, d = 26 + rand()*46, h = 14 + rand()*rand()*130;
+  var b = new THREE.Mesh(boxGeo, mats[i % mats.length]);
+  b.scale.set(w, h, d);
+  b.position.set(260 + rand()*5200, h/2, -5200 + rand()*10400);
+  scene.add(b);
+}
+// A few taller towers near the coast
+for(var t=0;t<10;t++){
+  var th = 120 + rand()*80;
+  var tower = new THREE.Mesh(boxGeo, mats[t % mats.length]);
+  tower.scale.set(42, th, 42);
+  tower.position.set(420 + rand()*700, th/2, -2600 + rand()*5200);
+  scene.add(tower);
+}
+
+// Simple recognizable plane: fuselage, wings, tail, canopy, propeller disc
+function buildPlane(){
+  var g = new THREE.Group();
+  var bodyMat = new THREE.MeshLambertMaterial({ color: 0xe8edf2 });
+  var accent  = new THREE.MeshLambertMaterial({ color: 0x1d7a4f }); // green accent
+  var dark    = new THREE.MeshLambertMaterial({ color: 0x22303c });
+
+  var fus = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.45, 9, 14), bodyMat);
+  fus.rotation.x = Math.PI/2; g.add(fus);                       // nose toward -Z
+  var nose = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.8, 14), accent);
+  nose.rotation.x = -Math.PI/2; nose.position.z = -5.3; g.add(nose);
+  var canopy = new THREE.Mesh(new THREE.SphereGeometry(0.78, 14, 10), dark);
+  canopy.scale.set(0.9, 0.75, 1.9); canopy.position.set(0, 0.62, -1.2); g.add(canopy);
+  var wing = new THREE.Mesh(new THREE.BoxGeometry(12.5, 0.18, 1.9), bodyMat);
+  wing.position.set(0, -0.15, -0.6); g.add(wing);
+  var tipL = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.2, 1.9), accent);
+  tipL.position.set(-5.6, -0.15, -0.6); g.add(tipL);
+  var tipR = tipL.clone(); tipR.position.x = 5.6; g.add(tipR);
+  var tailWing = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.15, 1.2), bodyMat);
+  tailWing.position.set(0, 0.35, 4.1); g.add(tailWing);
+  var fin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.9, 1.5), accent);
+  fin.position.set(0, 1.05, 4.1); g.add(fin);
+  return g;
+}
+var plane = buildPlane();
+plane.position.set(-1400, 320, 0);
+plane.rotation.y = -Math.PI/2;   // face east, toward the coast and city
+scene.add(plane);
+
+/* ---------- 3) CAMERA: מעקב מאחור ---------- */
+var camPos = new THREE.Vector3(-1480, 340, 0);
+function stepCamera(dt){
+  var back = new THREE.Vector3(0, 5.5, 26).applyQuaternion(plane.quaternion);
+  var desired = plane.position.clone().add(back);
+  if(desired.y < 6) desired.y = 6;
+  camPos.lerp(desired, Math.min(1, dt * 4.5));
+  camera.position.copy(camPos);
+  var look = plane.position.clone().add(new THREE.Vector3(0,1.5,-40).applyQuaternion(plane.quaternion));
+  camera.up.set(0,1,0).applyQuaternion(plane.quaternion).lerp(new THREE.Vector3(0,1,0), 0.55).normalize();
+  camera.lookAt(look);
+}
+
+/* ---------- Touch controls ---------- */
+function bindJoystick(){
+  var joy = document.getElementById("joy"), knob = document.getElementById("joyKnob");
+  var active = null;
+  function setKnob(dx, dy){ knob.style.transform = "translate(" + dx + "px," + dy + "px)"; }
+  function move(e){
+    var r = joy.getBoundingClientRect();
+    var dx = e.clientX - (r.left + r.width/2), dy = e.clientY - (r.top + r.height/2);
+    var max = 44, len = Math.hypot(dx, dy);
+    if(len > max){ dx *= max/len; dy *= max/len; }
+    setKnob(dx, dy);
+    touch.roll  = -dx / max;   // push right -> bank right
+    touch.pitch = -dy / max;   // push up -> climb
+  }
+  joy.addEventListener("pointerdown", function(e){ active = e.pointerId; joy.setPointerCapture(active); move(e); });
+  joy.addEventListener("pointermove", function(e){ if(e.pointerId === active) move(e); });
+  function end(e){ if(e.pointerId === active){ active = null; touch.pitch = 0; touch.roll = 0; setKnob(0,0); } }
+  joy.addEventListener("pointerup", end);
+  joy.addEventListener("pointercancel", end);
+}
+function bindThrottle(){
+  var thr = document.getElementById("thr"), fill = document.getElementById("thrFill"), knob = document.getElementById("thrKnob");
+  var active = null;
+  function paint(){
+    var pct = Math.round(FLIGHT.throttle * 100);
+    fill.style.height = pct + "%";
+    knob.style.bottom = "calc(" + pct + "% - 17px)";
+    knob.textContent = pct + "%";
+  }
+  function move(e){
+    var r = thr.getBoundingClientRect();
+    FLIGHT.throttle = clamp(1 - (e.clientY - r.top) / r.height, 0, 1);
+    paint();
+  }
+  thr.addEventListener("pointerdown", function(e){ active = e.pointerId; thr.setPointerCapture(active); move(e); });
+  thr.addEventListener("pointermove", function(e){ if(e.pointerId === active) move(e); });
+  function end(e){ if(e.pointerId === active) active = null; }
+  thr.addEventListener("pointerup", end);
+  thr.addEventListener("pointercancel", end);
+  setInterval(paint, 250); // reflect keyboard throttle changes
+  paint();
+}
+function bindYaw(id, dir){
+  var el = document.getElementById(id);
+  el.addEventListener("pointerdown", function(e){ e.preventDefault(); touch.yaw = dir; });
+  ["pointerup","pointerleave","pointercancel"].forEach(function(ev){
+    el.addEventListener(ev, function(){ if(touch.yaw === dir) touch.yaw = 0; });
+  });
+}
+bindJoystick(); bindThrottle(); bindYaw("yawL", 1); bindYaw("yawR", -1);
+
+/* ---------- 4) RENDER ---------- */
+var speedEl = document.getElementById("speed"), altEl = document.getElementById("alt");
+var last = performance.now(), hudTick = 0;
+function frame(now){
+  requestAnimationFrame(frame);
+  var dt = Math.min(0.05, (now - last) / 1000); last = now;
+  stepFlight(plane, dt);
+  stepCamera(dt);
+  if(now - hudTick > 120){
+    hudTick = now;
+    speedEl.textContent = Math.round(FLIGHT.speedKmh);
+    altEl.textContent = Math.round(plane.position.y);
+  }
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+
+window.addEventListener("resize", function(){
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>
