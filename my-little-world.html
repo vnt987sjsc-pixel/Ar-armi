@@ -72,6 +72,47 @@ body.paused *{animation-play-state:paused!important}
 .sw.on{border-color:#d63384;transform:scale(1.12)}
 #toast{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#333d;color:#fff;padding:8px 18px;border-radius:20px;font-size:17px;font-weight:700;z-index:60;display:none;white-space:nowrap}
 @media (max-height:500px){.char{width:88px}#placeName{font-size:17px}.tbtn{min-width:46px;height:46px}.tool{min-height:44px}.chip{min-height:44px}.arrow{min-width:48px;height:48px}#marker{display:none}#panel{max-height:78%}}
+
+/* V3 landscape only */
+#rotate{display:none}
+@media (orientation:portrait){
+ #app{display:none}
+ #rotate{display:flex;position:fixed;inset:0;background:#ffeef7;z-index:99;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px}
+ #rotate .phone{font-size:84px;animation:rotPhone 1.6s ease-in-out infinite}
+ #rotate .big{font-size:34px;font-weight:900;color:#d63384}
+ #rotate .small{font-size:17px;color:#888}
+}
+@keyframes rotPhone{0%,100%{transform:rotate(0)}50%{transform:rotate(90deg)}}
+#app{position:relative}
+#stage{position:absolute;inset:0}
+#top{position:absolute;top:env(safe-area-inset-top);left:0;right:0;background:#ffffffd9;padding:3px 10px}
+#placeName{font-size:18px}
+.tbtn{min-width:46px;height:46px}
+#nav{position:absolute;left:0;right:0;bottom:env(safe-area-inset-bottom);display:flex;align-items:center;gap:6px;overflow-x:auto;background:#ffffffd9;padding:5px 8px;scrollbar-width:none}
+#nav::-webkit-scrollbar{display:none}
+#tools{flex-wrap:nowrap;margin:0;flex:0 0 auto}
+#places{flex:0 0 auto}
+#chips{overflow:visible;flex:0 0 auto}
+.tool{min-height:46px;font-size:15px;padding:3px 10px;white-space:nowrap}
+.chip{min-height:46px;font-size:15px;padding:3px 10px;white-space:nowrap}
+.arrow{min-width:48px;height:48px}
+#panel{left:auto;right:8px;top:56px;bottom:64px;width:min(60%,560px);max-height:none;padding-top:44px}
+.panelX{position:absolute;top:8px;inset-inline-end:8px;width:52px;height:52px;border-radius:50%;border:3px solid #fff;background:#d63384;color:#fff;font-size:26px;font-weight:900;cursor:pointer;z-index:5;box-shadow:0 3px 10px #0004}
+.panelX:active{transform:scale(.92)}
+.ent .shadow{bottom:-4px;height:12px;background:#00000038}
+.ent.furnOpen{filter:brightness(1.06)}
+.openBox{position:absolute;left:50%;transform:translateX(-50%);background:#fffffff2;border:3px solid #ffb3d1;border-radius:16px;padding:6px;z-index:30;box-shadow:0 6px 18px #0004;min-width:150px}
+.openBox .ttl{font-size:14px;font-weight:800;color:#d63384;text-align:center;margin-bottom:4px}
+.openBox .grid{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;max-width:196px}
+.openBox button{width:46px;height:46px;border-radius:12px;border:2px solid #ffd1e8;background:#fff5fa;cursor:pointer;padding:3px}
+.openBox button img{width:100%;height:100%;object-fit:contain;pointer-events:none}
+#landing{position:absolute;height:14px;background:#00000030;border-radius:50%;pointer-events:none;z-index:4;display:none;transform:translate(-50%,-50%)}
+.ent.falling{transition:top .38s cubic-bezier(.34,1.4,.64,1),left .22s ease}
+.item.greyed{filter:grayscale(1);opacity:.45}
+.pickRow{display:flex;align-items:center;gap:8px;margin:6px 0}
+.pickRow .nm{font-size:17px;font-weight:700;flex:1}
+.pickRow .where{font-size:14px;color:#888}
+.removeBtn{background:#ffe3e3;border-color:#ffb3b3}
 </style>
 </head>
 <body>
@@ -79,9 +120,9 @@ body.paused *{animation-play-state:paused!important}
  <div id="top">
   <button class="tbtn" id="soundBtn" aria-label="קול">🔊</button>
   <div id="placeName"></div>
-  <div id="marker">הבית הקטן שלי · גרסה 2 · עם התמונות שלכם</div>
+  <div id="marker">הבית הקטן שלי · גרסה 3 · דלתות נפתחות ורהיטים זזים</div>
  </div>
- <div id="stage"><div id="bg"></div><div id="tint"></div><div id="floorTint"></div><div id="toast"></div>
+ <div id="stage"><div id="bg"></div><div id="landing"></div><div id="tint"></div><div id="floorTint"></div><div id="toast"></div>
   <div id="panel"></div>
  </div>
  <div id="nav">
@@ -133,16 +174,16 @@ function setPose(c,pose,ms){if(!c)return;if(pose&&!(POSES[c.kind]&&POSES[c.kind]
  if(ms&&pose)setTimeout(()=>{if(c.pose===pose){c.pose="";render();}},ms);}
 const FOODS=["cake","cupcake","cupcake2","bread","cookies","pizza","burger","pasta","salad","cheese","milk","juice","icecream","icecream2","popsicle","popsicle2","apple","banana","strawberry","watermelon","egg"];
 const DEF_OBJ={
- living:[["armchair",6,58,120],["teddy",16,68,86],["ball",64,76,76],["bookshelf",84,52,110]],
- kitchen:[["cake",26,64,92],["pizza",50,66,92],["apple",72,70,70],["teapot",38,78,84]],
- bedroom:[["bed",8,58,190],["teddy",62,70,86],["rug",34,80,150],["lamp",84,56,80]],
- bath:[["plant3",80,64,76],["washer",12,58,96]],
- yard:[["sprout",14,70,84,"plant"],["sprout",34,76,84,"plant"],["sprout",54,70,84,"plant"],["sprout",72,76,84,"plant"],["watering",88,72,86],["ball",44,84,66],["bunny",64,84,78],["pony",4,72,110]],
- play:[["ball",28,80,72],["kite",60,74,84],["teddy",82,80,76]],
- beach:[["umbrella",12,46,150],["bucket",34,74,92],["beachBall",58,78,80],["icecream",78,70,70],["ring",46,60,104]],
- icecream:[["icecream",24,64,84],["icecream2",46,64,84],["popsicle",66,66,76],["cake",82,70,92]],
- school:[["bookshelf",10,50,120],["table",44,66,150],["chairPink",70,70,84],["apple",86,72,64]],
- pool:[["ring",30,62,110],["duck",56,66,84],["beachBall",76,74,80],["turtle",14,76,92]]
+ living:[["sofa",6,60,150],["armchair",56,62,76],["table",32,68,128],["chairPink",70,66,54],["bookshelf",85,50,84],["lamp",1,58,44],["teddy",42,70,48],["ball",63,76,42]],
+ kitchen:[["fridge",87,50,72],["stove",63,58,76],["sinkCab",38,66,110],["table",8,68,128],["chairPink",27,66,54],["chairYellow",1,66,54],["cake",43,50,52],["pizza",53,50,64],["apple",70,52,26],["teapot",47,52,42],["cupPink",39,54,26]],
+ bedroom:[["bed",5,56,170],["wardrobe",80,48,96],["table",50,68,128],["chairPink",66,66,54],["lamp",45,58,44],["teddy",30,70,48],["rug",32,80,150]],
+ bath:[["tub",7,62,140],["toilet",60,62,52],["sink",73,60,62],["washer",87,56,62],["mirror",64,26,56],["duck",24,66,40]],
+ yard:[["bench",4,68,120],["blanket",36,76,130],["grill",79,64,76],["sprout",14,72,62,"plant"],["sprout",30,76,62,"plant"],["sprout",46,72,62,"plant"],["sprout",62,76,62,"plant"],["watering",90,72,50],["ball",52,80,42],["bunny",68,78,52]],
+ play:[["bench",79,68,120],["chairPink",4,66,54],["ball",28,80,42],["kite",58,74,56],["teddy",68,78,48]],
+ beach:[["umbrella",9,48,120],["blanket",34,76,130],["iceCart",80,56,92],["bucket",42,74,52],["beachBall",60,76,52],["ring",50,62,76],["icecream",69,70,30]],
+ icecream:[["iceCart",82,56,92],["table",32,68,128],["chairPink",51,66,54],["chairYellow",19,66,54],["icecream",42,50,30],["icecream2",52,50,30],["popsicle",61,50,28],["cake",69,50,52]],
+ school:[["bookshelf",5,50,84],["table",36,68,128],["chairPink",56,66,54],["chairYellow",24,66,54],["wardrobe",83,48,96],["apple",44,58,26],["teddy",69,74,48]],
+ pool:[["umbrella",5,50,120],["ring",30,62,76],["duck",56,66,46],["beachBall",75,72,52],["turtle",15,76,56],["chairPink",89,66,54],["towel",42,78,84]]
 };
 const DECOR={
  yard:[["treeApple",80,26,170],["butterfly",38,14,64],["bee",58,20,58],["bench",4,58,150]],
@@ -150,6 +191,64 @@ const DECOR={
  beach:[["palm",84,18,150],["sandcastle",66,62,120],["boat",6,40,150],["crab",86,82,70]],
  school:[["clock",46,8,84],["picture",76,12,76]]
 };
+
+/* ===== V3: sizes, furniture, openables, surfaces/gravity ===== */
+const ASPECT={"hallel": 1.942, "ariel": 2.102, "boy": 2.271, "grandma": 2.636, "dad": 2.931, "baby": 1.785, "dog": 1.194, "cat": 1.095, "dressPink": 1.027, "dressYellow": 1.134, "dressPurple": 1.094, "dressMint": 1.136, "shirtCloud": 0.812, "shirtPeach": 0.819, "sweaterRainbow": 0.739, "shirtStripe": 0.727, "jeans": 1.341, "overalls": 1.489, "pantsPurple": 1.374, "skirtPink": 0.774, "skirtYellow": 0.77, "skirtCheck": 0.836, "hatStraw": 0.541, "hatBucket": 0.64, "hatCap": 0.691, "hatBeanie": 1.0, "hairClips": 0.742, "crown": 0.67, "neckHeart": 1.25, "neckFlower": 1.266, "neckStar": 1.286, "bracePink": 0.727, "bracePurple": 0.727, "braceGold": 0.746, "sunglasses": 0.443, "bagBear": 1.299, "bagBerry": 1.262, "cake": 1.007, "cupcake": 1.476, "cupcake2": 1.321, "bread": 0.694, "cookies": 0.581, "candyJar": 1.544, "pizza": 0.917, "burger": 0.909, "pasta": 0.72, "salad": 0.855, "soup": 0.882, "egg": 0.661, "cheese": 0.867, "milk": 1.944, "juice": 1.516, "teapot": 0.748, "cupPink": 0.855, "cupMint": 0.845, "icecream": 1.002, "icecream2": 1.699, "popsicle": 2.016, "popsicle2": 2.016, "apple": 1.14, "banana": 0.905, "strawberry": 0.966, "watermelon": 0.759, "treeApple": 1.158, "treeOrange": 1.144, "bushBerry": 0.636, "carrots": 0.68, "tomato": 1.299, "seeds": 1.202, "sprout": 1.021, "bud": 1.753, "flowerPink": 1.365, "flowerYellow": 1.392, "lavender": 1.543, "watering": 0.764, "birdhouse": 1.472, "bee": 0.983, "butterfly": 0.773, "fence": 0.673, "bench": 0.576, "blanket": 0.354, "basket": 0.894, "grill": 1.028, "swing": 0.684, "slide": 0.812, "seesaw": 0.498, "tramp": 0.933, "climb": 0.688, "sandbox": 0.602, "merry": 0.696, "horse": 0.96, "bike": 0.744, "scooter": 0.972, "car": 0.669, "stroller": 1.228, "ball": 0.99, "kite": 0.885, "rope": 0.839, "teddy": 1.253, "umbrella": 1.048, "towel": 0.659, "palm": 1.065, "iceCart": 1.09, "sandcastle": 0.892, "bucket": 0.955, "surf": 2.389, "boat": 0.94, "ring": 0.667, "beachBall": 0.991, "snorkel": 1.0, "sunscreen": 1.676, "shells": 0.806, "starfish": 0.962, "crab": 0.836, "giftPink": 1.062, "giftBlue": 1.055, "giftGold": 1.041, "giftPurple": 1.069, "giftOpen": 0.965, "chest": 0.969, "trophy": 1.146, "medal": 1.713, "wand": 1.129, "crownGold": 0.763, "bagGift": 1.263, "bow": 0.919, "sofa": 0.565, "armchair": 0.97, "tv": 1.013, "lamp": 2.141, "clock": 1.0, "picture": 1.452, "curtains": 0.906, "bed": 0.719, "bunk": 0.823, "wardrobe": 1.196, "bookshelf": 1.126, "fridge": 1.606, "table": 0.6, "chairPink": 1.427, "chairYellow": 1.432, "mirror": 1.295, "stove": 1.263, "sinkCab": 0.638, "tub": 0.678, "toilet": 1.489, "sink": 1.33, "washer": 1.634, "rug": 0.44, "plant1": 1.068, "plant2": 1.803, "plant3": 1.929, "hallel_wave": 1.617, "hallel_chair": 1.766, "hallel_swing": 1.669, "hallel_slide": 1.117, "hallel_sleep": 0.88, "hallel_eat": 1.785, "hallel_dance": 1.519, "hallel_water": 1.27, "ariel_wave": 1.5, "ariel_chair": 1.519, "ariel_swing": 1.481, "ariel_slide": 1.208, "ariel_sleep": 1.158, "ariel_eat": 1.659, "ariel_dance": 1.412, "ariel_sand": 1.224, "boy_eat": 1.506, "boy_tramp": 1.181, "baby_crawl": 0.939, "baby_clap": 1.251, "grandma_knit": 1.215, "grandma_cake": 1.295, "dad_cook": 0.996, "dad_gift": 1.598, "dog_sit": 1.313, "dog_run": 0.781, "cat_sit": 1.187, "cat_sleep": 0.628, "face0": 0.714, "face1": 0.707, "face2": 0.732, "face3": 0.718, "face4": 0.721, "face5": 0.796, "face6": 0.718, "face7": 0.725, "face8": 0.86, "bunny": 1.678, "hamster": 1.014, "turtle": 0.792, "fishbowl": 0.996, "parrot": 1.188, "pony": 1.043, "cow": 1.086, "chick": 1.283, "duck": 1.005, "butterfly2": 0.855, "swimPink": 1.535, "swimMint": 1.344, "swimShortsPurple": 0.665, "swimShortsTeal": 0.857, "princessDress": 1.09, "fairyWings": 0.939, "wand2": 1.275, "heroCape": 1.129, "doctorCoat": 1.137, "chefApron": 1.199, "pajamas": 1.047, "winterCoat": 1.127, "rainBoots": 0.795, "umbrellaRain": 0.868, "kitchen": 1.0, "living": 1.0, "bedroom": 1.002, "bath": 1.002, "yard": 1.0, "play": 1.0, "beach": 1.002, "pool": 0.561};
+const SIZES={apple:26,banana:34,strawberry:24,watermelon:44,icecream:30,icecream2:30,popsicle:28,popsicle2:28,pizza:64,cake:52,cupcake:34,cupcake2:34,bread:44,cookies:40,candyJar:38,burger:42,pasta:46,salad:44,soup:42,egg:30,cheese:36,milk:30,juice:28,teapot:42,cupPink:26,cupMint:26,
+teddy:48,ball:42,kite:56,bucket:52,beachBall:52,ring:76,umbrella:120,towel:84,blanket:130,rug:150,watering:50,sprout:62,bud:62,flowerPink:62,flowerYellow:62,lavender:56,seeds:40,carrots:48,tomato:40,basket:56,
+sofa:150,armchair:76,table:128,chairPink:54,chairYellow:54,bed:170,bunk:170,wardrobe:96,bookshelf:84,fridge:72,stove:76,sinkCab:110,tub:140,toilet:52,sink:62,washer:62,mirror:56,lamp:44,tv:96,clock:52,picture:64,curtains:110,bench:120,grill:76,iceCart:92,chest:84,plant1:56,plant2:56,plant3:56,
+bunny:52,hamster:42,turtle:56,fishbowl:50,parrot:50,pony:92,cow:98,chick:42,duck:46,butterfly2:40,sandcastle:92,surf:64,boat:120,crab:48,shells:44,starfish:42,snorkel:44,sunscreen:28,bike:96,scooter:80,car:120,stroller:84,rope:52,giftPink:52,giftBlue:52,giftGold:52,giftPurple:52};
+const FURN=new Set(["sofa","armchair","table","chairPink","chairYellow","bed","bunk","wardrobe","bookshelf","fridge","stove","sinkCab","tub","toilet","sink","washer","bench","grill","iceCart","chest","blanket","rug","umbrella","lamp","tv"]);
+const WALLITEM=new Set(["mirror","clock","picture","curtains"]);
+const OPENABLE={fridge:["milk","cheese","apple","juice","egg"],wardrobe:["dressPink","shirtCloud","hatStraw","bagBear"],bookshelf:["teddy","ball","candyJar"],stove:["pizza","cake","bread"],sinkCab:["cupPink","cupMint","cookies"],washer:["towel","shirtStripe"],iceCart:["icecream","icecream2","popsicle"],grill:["burger","egg"],chest:["giftPink","teddy","crown"],tub:["duck","ring"]};
+const OPEN_NAME={fridge:"מקרר",wardrobe:"ארון",bookshelf:"מדפים",stove:"תנור",sinkCab:"ארון מטבח",washer:"מכונת כביסה",iceCart:"עגלת גלידה",grill:"מנגל",chest:"תיבה",tub:"אמבטיה"};
+const FURN_SURF={table:{dy:3,type:"obj"},chairPink:{dy:10,type:"seat"},chairYellow:{dy:10,type:"seat"},armchair:{dy:11,type:"seat"},sofa:{dy:12,type:"seat"},bench:{dy:8,type:"seat"},blanket:{dy:2,type:"seat"},bed:{dy:13,type:"bed"},bunk:{dy:13,type:"bed"},tub:{dy:7,type:"bath"},bookshelf:{dy:2,type:"obj"},sinkCab:{dy:3,type:"obj"},stove:{dy:3,type:"obj"},washer:{dy:2,type:"obj"},iceCart:{dy:4,type:"obj"},grill:{dy:4,type:"obj"},chest:{dy:3,type:"obj"}};
+const FLOOR_Y=84;
+const STATIC_SURF={kitchen:[{y:62,x0:30,x1:86,type:"obj"}],icecream:[{y:60,x0:6,x1:80,type:"obj"}],pool:[{y:72,x0:18,x1:88,type:"obj",floatOnly:1}]};
+const FLOATERS=new Set(["ring","duck","beachBall","turtle"]);
+const KIND_H={hallel:.42,ariel:.40,boy:.40,baby:.30,grandma:.44,dad:.48,dog:.24,cat:.20};
+const POSE_H={sleep:.20,chair:.34,swing:.38,slide:.38,crawl:.22,sit:.24};
+function stageWH(){const r=$("stage").getBoundingClientRect();return{w:r.width||844,h:r.height||390};}
+function objSprite(o){return o.kind==="plant"?["sprout","bud","flowerPink","flowerYellow"][Math.min(3,o.stage)]:o.s;}
+function objWpx(o){const{h}=stageWH();return (SIZES[o.s]||o.w||56)*(h/390);}
+function objHpct(o){const{h}=stageWH();return objWpx(o)*(ASPECT[objSprite(o)]||1)/h*100;}
+function objWpct(o){const{w}=stageWH();return objWpx(o)/w*100;}
+function charSpriteKey(c){return (c.pose&&POSES[c.kind]&&POSES[c.kind][c.pose])?POSES[c.kind][c.pose]:c.kind;}
+function charHpct(c){return (POSE_H[c.pose]||KIND_H[c.kind]||.4)*100;}
+function charWpx(c){const{h}=stageWH();return charHpct(c)/100*h/(ASPECT[charSpriteKey(c)]||1.8);}
+function charWpct(c){const{w}=stageWH();return charWpx(c)/w*100;}
+function surfaces(placeId,forChar,selfObj,floatOk){
+ const list=[{y:FLOOR_Y,x0:0,x1:100,type:"floor"}];
+ (STATIC_SURF[placeId]||[]).forEach(sf=>{if(!forChar&&(!sf.floatOnly||floatOk))list.push(sf);});
+ (S.objs[placeId]||[]).forEach(o=>{if(o===selfObj)return;const fs=FURN_SURF[o.s];if(!fs)return;
+  if(forChar&&fs.type==="obj")return;
+  list.push({y:o.y+fs.dy,x0:o.x+objWpct(o)*.04,x1:o.x+objWpct(o)*.96,type:fs.type,furn:o,furnBottom:o.y+objHpct(o)});});
+ return list;}
+function settleTarget(placeId,x,y,wPct,hPct,forChar,selfObj,mode,floatOk){
+ const cx=x+wPct/2,bottom=y+hPct;
+ const cands=surfaces(placeId,forChar,selfObj,floatOk).filter(sf=>cx>=sf.x0-2&&cx<=sf.x1+2);
+ let pick=null;
+ /* overlap with furniture wins: dropped onto chair/table/bed even if bottom is below its top */
+ for(const sf of cands){if(sf.furn&&bottom>sf.furn.y-4&&bottom<sf.furnBottom+14&&sf.type!=="floor"){pick=sf;break;}}
+ if(!pick){
+  if(mode==="snap"){let best=1e9;for(const sf of cands){const d=Math.abs(sf.y-bottom);if(d<best){best=d;pick=sf;}}
+   if(best>22)pick=cands.find(sf=>sf.type==="floor");}
+  else{const below=cands.filter(sf=>sf.y>=bottom-7).sort((a,b)=>a.y-b.y);pick=below[0]||cands.find(sf=>sf.type==="floor");}
+ }
+ if(!pick)pick={y:FLOOR_Y,type:"floor"};
+ let targetBottom=pick.y,nx=x;
+ if(forChar&&pick.type==="seat"&&pick.furn){targetBottom=pick.furnBottom;
+  nx=pick.furn.x+(objWpct(pick.furn)-wPct)/2;}
+ if(forChar&&pick.type==="bath"&&pick.furn)targetBottom=pick.furnBottom-2;
+ nx=Math.max(0,Math.min(100-wPct,nx));
+ return{x:nx,y:Math.max(0,targetBottom-hPct),surf:pick};}
+function settleObj(placeId,o,mode){if(WALLITEM.has(o.s))return;
+ const t=settleTarget(placeId,o.x,o.y,objWpct(o),objHpct(o),false,o,mode,FLOATERS.has(o.s));o.x=t.x;o.y=t.y;}
+function settleChar(c,mode){const t=settleTarget(c.place,c.x,c.y,charWpct(c),charHpct(c),true,null,mode,false);
+ c.x=t.x;c.y=t.y;return t;}
+function settleAllSnap(){PLACES.forEach(p=>{(S.objs[p.id]||[]).forEach(o=>{if(!FURN.has(o.s))settleObj(p.id,o,"snap");else if(!WALLITEM.has(o.s)){o.y=FLOOR_Y-objHpct(o);}});});
+ S.chars.forEach(c=>{if(!c.play)settleChar(c,"snap");});}
+
 /* wardrobe: [sprite, slot, posClass, lockedByGift?] */
 const WARD={
  "👗 בגדים":[["dressPink","outfit","ovOutfit",1],["dressYellow","outfit","ovOutfit"],["dressPurple","outfit","ovOutfit"],["dressMint","outfit","ovOutfit"],
@@ -189,8 +288,16 @@ function load(){S=defState();
    if(old){const o=JSON.parse(old);if(o){S.sound=o.sound!==false;S.easy=!!o.easy;S.nextGiftAt=o.nextGiftAt||0;}}}
  }catch(e){}
  if(!S.unlocked)S.unlocked=[];if(S.nextGiftAt===undefined)S.nextGiftAt=0;
+ /* V3 migration: each character only once */
+ const seen=new Set();S.chars=S.chars.filter(c=>{if(seen.has(c.kind))return false;seen.add(c.kind);return true;});
+ if(S.sel>=S.chars.length)S.sel=0;
  PLACES.forEach(p=>{if(!S.objs[p.id])S.objs[p.id]=(DEF_OBJ[p.id]||[]).map(o=>({s:o[0],x:o[1],y:o[2],w:o[3]||84,kind:o[4]||"",stage:0,fruit:false}));
-  if(!S.rooms[p.id])S.rooms[p.id]={wall:"transparent",floor:"transparent"};});}
+  if(!S.rooms[p.id])S.rooms[p.id]={wall:"transparent",floor:"transparent"};
+  /* V3: add missing furniture/openables to existing saves */
+  (DEF_OBJ[p.id]||[]).forEach(d=>{if((FURN.has(d[0])||OPENABLE[d[0]])&&!S.objs[p.id].some(o=>o.s===d[0]))
+   S.objs[p.id].push({s:d[0],x:d[1],y:d[2],w:d[3]||84,kind:d[4]||"",stage:0,fruit:false});});
+  S.objs[p.id].forEach(o=>{if(OPENABLE[o.s]&&!o.contents)o.contents=OPENABLE[o.s].slice();});});
+ S.v=3;}
 function save(){try{localStorage.setItem("myLittleWorldV2",JSON.stringify(S));}catch(e){}}
 let AC=null,master=null,musicTimer=null,musicStep=0;
 function audio(){try{
@@ -227,7 +334,7 @@ function musicTick(){if(!S.sound||document.hidden)return;
 function startMusic(){if(musicTimer||!S.sound)return;audio();
  musicTimer=setInterval(musicTick,430);}
 function stopMusic(){if(musicTimer){clearInterval(musicTimer);musicTimer=null;}}
-document.addEventListener("pointerdown",function once(){if(S.sound){audio();startMusic();}},{once:true});
+document.addEventListener("pointerdown",function once(){if(S.sound){audio();startMusic();}try{screen.orientation&&screen.orientation.lock&&screen.orientation.lock("landscape").catch(()=>{});}catch(e){}},{once:true});
 function toast(t){const el=$("toast");el.textContent=t;el.style.display="block";clearTimeout(el._t);el._t=setTimeout(()=>el.style.display="none",1900);}
 function fx(x,y,e,cls){const d=document.createElement("div");d.className="fx "+(cls||"");d.textContent=e;d.style.left=x+"%";d.style.top=y+"%";$("stage").appendChild(d);setTimeout(()=>d.remove(),1050);}
 function place(){return PLACES.find(p=>p.id===S.place)||PLACES[0];}
@@ -245,28 +352,36 @@ function render(){
  $("waterBtn").classList.toggle("on",!!S.water);
  document.querySelectorAll(".chip").forEach(ch=>ch.classList.toggle("on",ch.dataset.id===p.id));
  (DECOR[p.id]||[]).forEach(d=>{const el=document.createElement("div");el.className="decor";
-  el.innerHTML=img(SP[d[0]]);el.style.left=d[1]+"%";el.style.top=d[2]+"%";el.style.width=d[3]+"px";stage.appendChild(el);});
+  el.innerHTML=img(SP[d[0]]);el.style.left=d[1]+"%";el.style.top=d[2]+"%";el.style.width=(d[3]*(stageWH().h/390))+"px";stage.appendChild(el);});
  if(p.equip)p.equip.forEach(eq=>{const el=document.createElement("div");el.className="decor";
-  el.innerHTML=img(SP[eq[0]]);el.style.left=(eq[2]-9)+"%";el.style.top=(eq[3]-24)+"%";el.style.width="190px";stage.appendChild(el);
+  el.innerHTML=img(SP[eq[0]]);el.style.left=(eq[2]-9)+"%";el.style.top=(eq[3]-24)+"%";el.style.width=(185*(stageWH().h/390))+"px";stage.appendChild(el);
   const lb=document.createElement("div");lb.className="decor";lb.textContent=eq[1];lb.style.left=(eq[2]-4)+"%";lb.style.top=(eq[3]+18)+"%";
   lb.style.fontSize="15px";lb.style.fontWeight="800";lb.style.color="#555";stage.appendChild(lb);});
- (S.objs[p.id]||[]).forEach((o,i)=>{const el=document.createElement("div");el.className="ent";
-  const spr=o.kind==="plant"?["sprout","bud","flowerPink","flowerYellow"][Math.min(3,o.stage)]:o.s;
-  el.innerHTML=img(SP[spr]||SP.teddy)+(o.fruit?img(SP.apple,"fruitBadge"):"");
-  el.style.left=o.x+"%";el.style.top=o.y+"%";el.style.width=(o.w||84)+"px";el.dataset.type="obj";el.dataset.i=i;stage.appendChild(el);});
+ (S.objs[p.id]||[]).forEach((o,i)=>{const el=document.createElement("div");
+  el.className="ent"+(o.open?" furnOpen":"");
+  const spr=objSprite(o);
+  let h='<div class="shadow"></div>'+img(SP[spr]||SP.teddy)+(o.fruit?img(SP.apple,"fruitBadge"):"");
+  if(o.open&&OPENABLE[o.s]){const above=o.y>34;
+   h+=`<div class="openBox" style="${above?"bottom:102%":"top:102%"}"><div class="ttl">${OPEN_NAME[o.s]||""} פתוח — לחצו להוציא</div><div class="grid">`+
+    ((o.contents&&o.contents.length)?o.contents.map((cs,ci)=>`<button onclick="takeOut(${i},${ci})" aria-label="${cs}">${img(SP[cs]||SP.teddy)}</button>`).join(""):'<span style="font-size:15px">ריק 😊</span>')+"</div></div>";}
+  el.innerHTML=h;
+  el.style.left=o.x+"%";el.style.top=o.y+"%";el.style.width=objWpx(o)+"px";
+  el.style.zIndex=10+Math.round(o.y+objHpct(o))+(o.open?40:0);
+  el.dataset.type="obj";el.dataset.i=i;stage.appendChild(el);});
  S.chars.forEach((c,i)=>{if(c.place!==p.id)return;const el=document.createElement("div");
   el.className="ent char"+(i===S.sel?" sel":"")+(c.dance?" dancing":"")+(c.play?" play-"+c.play:"");
   const ps=poseSprite(c);
   let h=`<div class="shadow"></div>`+img(ps||SP[c.kind],"base");
   if(!ps)Object.values(c.equip||{}).forEach(eq=>{if(eq&&SP[eq[0]])h+=img(SP[eq[0]],"ov",POS[eq[1]]||POS.ovOutfit);});
   el.innerHTML=h;el.style.left=c.x+"%";el.style.top=c.y+"%";
-  el.style.width=Math.round(118*(KINDS[c.kind]?KINDS[c.kind][1]:1)*((c.pose==="sleep"||c.pose==="slide")?1.55:1))+"px";
+  el.style.width=Math.round(charWpx(c))+"px";el.style.zIndex=60+Math.round(c.y+charHpct(c));
   el.dataset.type="char";el.dataset.i=i;stage.appendChild(el);});
  save();
 }
 let drag=null;
 $("stage").addEventListener("pointerdown",e=>{
- if(e.target.closest("#panel"))return;
+ if(e.target.closest("#panel")||e.target.closest(".openBox"))return;
+ if($("panel").className==="open"&&!e.target.closest(".ent")){closePanel();return;}
  const el=e.target.closest(".ent");if(!el)return;
  const r=$("stage").getBoundingClientRect();
  drag={el,type:el.dataset.type,i:+el.dataset.i,sx:e.clientX,sy:e.clientY,moved:false,
@@ -280,27 +395,56 @@ $("stage").addEventListener("pointermove",e=>{
  if(!drag.moved)return;
  const nx=Math.max(0,Math.min(88,drag.ox+dx/drag.w*100)),ny=Math.max(2,Math.min(82,drag.oy+dy/drag.h*100));
  drag.el.style.left=nx+"%";drag.el.style.top=ny+"%";drag.nx=nx;drag.ny=ny;
+ const land=$("landing");
+ if(drag.type==="char"){const c=S.chars[drag.i];const t=settleTarget(S.place,nx,ny,charWpct(c),charHpct(c),true,null,"drop",false);
+  land.style.display="block";land.style.left=(t.x+charWpct(c)/2)+"%";land.style.top=(t.y+charHpct(c))+"%";land.style.width=charWpx(c)*.8+"px";}
+ else{const o=S.objs[S.place][drag.i];if(o&&!WALLITEM.has(o.s)){const t=settleTarget(S.place,nx,ny,objWpct(o),objHpct(o),false,o,"drop",FLOATERS.has(o.s));
+  land.style.display="block";land.style.left=(t.x+objWpct(o)/2)+"%";land.style.top=(t.y+objHpct(o))+"%";land.style.width=objWpx(o)*.8+"px";}}
 });
 $("stage").addEventListener("pointerup",e=>{
  if(!drag)return;const d=drag;drag=null;d.el.style.zIndex=5;
  if(d.moved){
-   if(d.type==="char"){const c=S.chars[d.i];c.x=d.nx;c.y=d.ny;c.play="";c.pose="";
+   $("landing").style.display="none";
+   if(d.type==="char"){const c=S.chars[d.i];c.x=d.nx;c.y=d.ny;c.play="";c.pose="";c.dance=false;
      const p=place();let snapped=false;
      if(p.equip){for(const eq of p.equip){if(Math.hypot(c.x-eq[2],c.y-eq[3])<18){c.play=eq[0];c.x=eq[2]-6;c.y=eq[3]-10;
        if(POSES[c.kind]&&POSES[c.kind][eq[0]])c.pose=eq[0];
        toast(eq[1]+"! 🎉");sfx(eq[0]==="tramp"?"giggle":"pop");snapped=true;break;}}}
-     if(!snapped){for(const o of (S.objs[S.place]||[])){
-       if(Math.hypot(c.x-o.x,c.y-o.y)<16){
-         if(o.s==="bed"||o.s==="bunk"){c.pose="sleep";toast("לילה טוב 🌙");sfx("sleep");break;}
-         if(["chairPink","chairYellow","armchair","sofa","bench"].includes(o.s)){c.pose="chair";toast("יושבים 🪑");beep(660);break;}
-       }}}}
-   else{const o=S.objs[S.place][d.i];o.x=d.nx;o.y=d.ny;}
+     if(!snapped){const t=settleChar(c,"drop");
+       if(t.surf.type==="seat"){c.pose="chair";settleChar(c,"snap");toast("יושבים 🪑");beep(660);}
+       else if(t.surf.type==="bed"){c.pose="sleep";settleChar(c,"snap");toast("לילה טוב 🌙");sfx("sleep");}
+       else if(t.surf.type==="bath"){toast("מתרחצים 🛁");sfx("splash");}
+       d.el.classList.add("falling");d.el.style.left=c.x+"%";d.el.style.top=c.y+"%";
+       save();setTimeout(render,420);return;}}
+   else{const o=S.objs[S.place][d.i];o.x=d.nx;o.y=d.ny;
+     /* drop into an open cabinet/fridge */
+     if(!FURN.has(o.s)){const cx=o.x+objWpct(o)/2,cy=o.y+objHpct(o)/2;
+      const host=(S.objs[S.place]||[]).find(h=>h!==o&&h.open&&OPENABLE[h.s]&&cx>h.x&&cx<h.x+objWpct(h)&&cy>h.y&&cy<h.y+objHpct(h));
+      if(host){if(!host.contents)host.contents=[];
+       if(host.contents.length<6){host.contents.push(o.s);S.objs[S.place].splice(d.i,1);
+        toast("נכנס ל"+(OPEN_NAME[host.s]||"ארון")+" ✅");sfx("pop");render();return;}
+       toast("מלא 😊");}}
+     if(FURN.has(o.s)&&!WALLITEM.has(o.s)){o.y=FLOOR_Y-objHpct(o);
+       o.x=Math.max(0,Math.min(100-objWpct(o),o.x));
+       (S.objs[S.place]||[]).forEach(x=>{if(x!==o&&!FURN.has(x.s))settleObj(S.place,x,"snap");});
+       S.chars.forEach(c=>{if(c.place===S.place&&!c.play)settleChar(c,"snap");});}
+     else settleObj(S.place,o,"drop");
+     d.el.classList.add("falling");d.el.style.left=o.x+"%";d.el.style.top=o.y+"%";
+     save();setTimeout(render,420);return;}
    beep(520);render();return;
  }
  if(d.type==="char"){S.sel=d.i;const k=S.chars[d.i].kind;sfx(k==="cat"?"meow":k==="dog"?"bark":"giggle");render();openWardrobe();}
  else tapObj(d.i);
 });
+window.takeOut=(i,ci)=>{const o=S.objs[S.place][i];if(!o||!o.contents)return;
+ const cs=o.contents.splice(ci,1)[0];if(!cs)return;
+ const no={s:cs,x:Math.min(92,o.x+objWpct(o)+1),y:o.y,w:SIZES[cs]||52,kind:"",stage:0,fruit:false};
+ S.objs[S.place].push(no);settleObj(S.place,no,"snap");
+ toast("הוצאנו! גררו לאן שרוצים 😊");sfx("pop");render();};
 function tapObj(i){const o=S.objs[S.place][i];if(!o)return;
+ if(OPENABLE[o.s]){o.open=!o.open;if(o.open&&!o.contents)o.contents=OPENABLE[o.s].slice();
+  toast(o.open?(OPEN_NAME[o.s]+" פתוח! לחצו על דבר להוציא, גררו פנימה להכניס"):(OPEN_NAME[o.s]+" סגור"));
+  sfx(o.open?"sparkle":"pop");render();return;}
  if(o.kind==="plant"){
    if(o.fruit){o.fruit=false;fx(o.x,o.y-6,"😋");toast("טעים! 🍎");sfx("eat");}
    else{o.stage=Math.min(3,o.stage+1);if(o.stage>=3)o.fruit=true;setPose(S.chars[S.sel],"water",2600);
@@ -321,15 +465,28 @@ $("prevBtn").onclick=()=>step(-1);$("nextBtn").onclick=()=>step(1);
 PLACES.forEach(p=>{const b=document.createElement("button");b.className="chip";b.dataset.id=p.id;b.textContent=p.name;
  b.onclick=()=>go(p.id);$("chips").appendChild(b);});
 $("soundBtn").onclick=()=>{S.sound=!S.sound;render();if(S.sound){audio();startMusic();sfx("sparkle");}else stopMusic();toast(S.sound?"קול ומוזיקה דולקים 🔊":"קול כבוי 🔇");};
-$("addChar").onclick=()=>{if(S.chars.length>=8){toast("מספיק דמויות 😊");return;}
- const used=S.chars.map(c=>c.kind);
- const kind=Object.keys(KINDS).find(k=>!used.includes(k))||"ariel";
- S.chars.push({kind,place:S.place,x:18+Math.random()*52,y:52,equip:{},dance:false,play:""});
- S.sel=S.chars.length-1;beep(880);toast(KINDS[kind][0]+" הצטרפה! 🎉");render();};
+window.addKind=k=>{if(S.chars.some(c=>c.kind===k)){toast(KINDS[k][0]+" כבר במשחק 😊");return;}
+ S.chars.push({kind:k,place:S.place,x:20+Math.random()*44,y:40,equip:{},dance:false,play:"",pose:""});
+ S.sel=S.chars.length-1;settleChar(S.chars[S.sel],"drop");
+ closePanel();beep(880);toast(KINDS[k][0]+" הצטרפה! 🎉");sfx("giggle");render();};
+window.removeKind=k=>{const i=S.chars.findIndex(c=>c.kind===k);if(i<0)return;
+ if(S.chars.length<=1){toast("צריך לפחות דמות אחת");return;}
+ S.chars.splice(i,1);S.sel=0;toast(KINDS[k][0]+" הוסרה");beep(520);render();openAddChar();};
+function openAddChar(){
+ let h='<h3>➕ מי להוסיף?</h3>';
+ h+=Object.keys(KINDS).map(k=>{const ex=S.chars.find(c=>c.kind===k);
+  const where=ex?(PLACES.find(p=>p.id===ex.place)||{}).name:"";
+  return `<div class="pickRow"><button class="item ${ex?"greyed":""}" ${ex?"disabled":""} onclick="addKind('${k}')" aria-label="${KINDS[k][0]}">${img(SP[k])}</button>
+   <span class="nm">${KINDS[k][0]}</span>
+   ${ex?`<span class="where">כבר במשחק · ${where}</span><button class="opt removeBtn" onclick="removeKind('${k}')">🗑️ הסר</button>`
+       :`<button class="opt" onclick="addKind('${k}')">➕ הוסף</button>`}</div>`;}).join("");
+ panel(h);}
+window.openAddChar=openAddChar;
+$("addChar").onclick=()=>{if($("panel").className==="open")closePanel();else openAddChar();};
 $("danceBtn").onclick=()=>{const c=S.chars[S.sel];if(!c)return;c.dance=!c.dance;c.pose=c.dance&&POSES[c.kind]&&POSES[c.kind].dance?"dance":"";if(c.dance)sfx("dance");render();};
 $("waterBtn").onclick=()=>{S.water=!S.water;toast(S.water?"לחצו על פרח להשקות 💧":"");render();};
 function closePanel(){$("panel").className="";$("panel").innerHTML="";}
-function panel(html){const p=$("panel");p.innerHTML=html+'<div class="row"><button class="opt" onclick="closePanel()">✖ סגור</button></div>';p.className="open";}
+function panel(html){const p=$("panel");p.innerHTML='<button class="panelX" onclick="closePanel()" aria-label="סגור">✕</button>'+html;p.className="open";}
 window.closePanel=closePanel;
 window.equip=(spr,slot,pos,locked)=>{
  if(locked&&!S.unlocked.includes(spr)){toast("🔒 נפתח מקופסת מתנה! פתרו תרגילים 🎁");beep(420);return;}
@@ -339,13 +496,14 @@ window.equip=(spr,slot,pos,locked)=>{
  if(c.equip[slot]&&c.equip[slot][0]===spr)delete c.equip[slot];
  else c.equip[slot]=[spr,pos];
  beep(760);render();openWardrobe();};
-window.setKind=k=>{const c=S.chars[S.sel];if(c){c.kind=k;beep(760);render();openWardrobe();}};
+window.setKind=k=>{const c=S.chars[S.sel];if(!c)return;if(S.chars.some((x,i)=>i!==S.sel&&x.kind===k)){toast(KINDS[k][0]+' כבר במשחק, אין שתיים 😊');beep(420);return;}c.kind=k;c.pose='';beep(760);render();openWardrobe();};
 window.removeChar=()=>{if(S.chars.length<=1){toast("צריך לפחות דמות אחת");return;}
  S.chars.splice(S.sel,1);S.sel=0;closePanel();render();};
 function openWardrobe(){const c=S.chars[S.sel];
  if(!c||c.place!==S.place){toast("לחצו על דמות במקום הזה קודם");return;}
  let h=`<h3>👗 הלבשה — ${KINDS[c.kind][0]}</h3><div class="row"><b>דמות</b>`+
-  Object.keys(KINDS).map(k=>`<button class="item ${c.kind===k?"on":""}" onclick="setKind('${k}')" aria-label="${KINDS[k][0]}">${img(SP[k])}</button>`).join("")+"</div>";
+  Object.keys(KINDS).map(k=>{const used=S.chars.some((x,i)=>i!==S.sel&&x.kind===k);
+   return `<button class="item ${c.kind===k?"on":""} ${used?"greyed":""}" onclick="setKind('${k}')" aria-label="${KINDS[k][0]}${used?" כבר במשחק":""}">${img(SP[k])}</button>`;}).join("")+"</div>";
  for(const cat in WARD){h+=`<div class="row"><b>${cat}</b>`+WARD[cat].map(it=>{
    const locked=it[3]&&!S.unlocked.includes(it[0]);
    const on=c.equip&&c.equip[it[1]]&&c.equip[it[1]][0]===it[0];
@@ -354,11 +512,11 @@ function openWardrobe(){const c=S.chars[S.sel];
  if(poses.length)h+=`<div class="row"><b>תנוחות</b>`+poses.map(pn=>`<button class="opt ${c.pose===pn?"on":""}" onclick="setPoseBtn('${pn}')">${POSE_LABEL[pn]||pn}</button>`).join("")+
   `<button class="opt" onclick="setPoseBtn('')">🧍 לעמוד</button></div>`;
  h+=`<div class="row"><button class="opt" onclick="document.getElementById('danceBtn').click()">💃 ריקוד</button>
- <button class="opt" onclick="removeChar()">🗑️ הסר דמות</button></div>`;
+ <button class="opt removeBtn" onclick="removeChar()">🗑️ הסר את הדמות</button></div>`;
  panel(h);}
 window.openWardrobe=openWardrobe;
 window.setPoseBtn=pn=>{const c=S.chars[S.sel];if(c){c.pose=pn;c.play="";beep(760);render();openWardrobe();}};
-$("wardBtn").onclick=openWardrobe;
+$("wardBtn").onclick=()=>{if($("panel").className==="open")closePanel();else openWardrobe();};
 $("roomBtn").onclick=()=>{const p=place();if(!p.indoor){toast("בחוץ אי אפשר לצבוע 😊");return;}
  const r=S.rooms[p.id];
  panel(`<h3>🎨 צבעי החדר</h3><div class="row"><b>קיר</b>`+
@@ -397,7 +555,7 @@ window.answerGift=v=>{if(v!==giftQ.ans){$("hint").textContent="כמעט! נסו 
  sfx("sparkle");giftStep++;if(giftStep<2){showQ();return;}
  const next=GIFTS.find(g=>!S.unlocked.includes(g[0]));
  if(next){S.unlocked.push(next[0]);
-   if(next[0]==="teddy"){S.objs[S.place].push({s:"teddy",x:46,y:72,w:92,kind:"",stage:0,fruit:false});}
+   if(next[0]==="teddy"){const nt={s:"teddy",x:46,y:50,w:48,kind:"",stage:0,fruit:false};S.objs[S.place].push(nt);settleObj(S.place,nt,"drop");}
    panel(`<h3>🎉 המתנה נפתחה!</h3><div style="text-align:center">${img(SP.giftOpen,"","width:150px")}</div>
    <div style="text-align:center">${img(SP[next[0]],"","width:110px")}</div>
    <p style="font-size:22px;font-weight:800;text-align:center">קיבלתם: ${next[1]}</p>
@@ -407,10 +565,11 @@ window.answerGift=v=>{if(v!==giftQ.ans){$("hint").textContent="כמעט! נסו 
 $("giftBtn").onclick=openGift;
 const PETS=["bunny","hamster","turtle","fishbowl","parrot","pony","cow","chick","duck","butterfly2"];
 $("petBtn").onclick=()=>{const pet=PETS[Math.floor(Math.random()*PETS.length)];
- S.objs[S.place].push({s:pet,x:14+Math.random()*62,y:64+Math.random()*14,w:92,kind:"",stage:0,fruit:false});
+ const np={s:pet,x:14+Math.random()*62,y:50,w:SIZES[pet]||52,kind:"",stage:0,fruit:false};S.objs[S.place].push(np);settleObj(S.place,np,"drop");
  sfx("pop");toast("חיה חדשה! 🐾 גררו אותה");render();};
-load();render();updateGiftBtn();setInterval(()=>{if(!document.hidden)updateGiftBtn();},15000);
+load();settleAllSnap();render();updateGiftBtn();setInterval(()=>{if(!document.hidden)updateGiftBtn();},15000);
 </script>
+<div id="rotate"><div class="phone">📱</div><div class="big">סובבו את הטלפון 🔄</div><div>המשחק עובד לרוחב</div><div class="small">הבית הקטן שלי · גרסה 3 · דלתות נפתחות ורהיטים זזים</div></div>
 </body>
 </html>
 
