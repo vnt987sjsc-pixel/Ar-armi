@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>מצבי חירום · לימוד ותרגול</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:#10151d;color:#eef2f7;font-family:-apple-system,"Segoe UI",Arial,sans-serif}
+body{min-height:100dvh;padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+.wrap{max-width:640px;margin:0 auto}
+header{display:flex;align-items:center;gap:10px}
+h1{font-size:24px;margin:6px 0 2px;flex:1}
+.marker{color:#9fb0c3;font-size:13px;margin-bottom:10px}
+#soundBtn{min-width:52px;min-height:52px;border-radius:14px;border:1px solid #334155;background:#1b2432;color:#fff;font-size:22px}
+.stats{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px}
+.stat{background:#1b2432;border:1px solid #2b3a4f;border-radius:12px;padding:8px 12px;font-size:14px}
+.stat b{font-size:17px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font-family:inherit;cursor:pointer}
+.mode{min-height:92px;border-radius:16px;border:1px solid #334155;background:linear-gradient(160deg,#1e293b,#16202f);color:#fff;text-align:right;padding:14px;font-size:18px;font-weight:700}
+.mode small{display:block;font-weight:400;color:#aebdd0;font-size:13px;margin-top:5px;line-height:1.35}
+.card{background:#171f2b;border:1px solid #2b3a4f;border-radius:16px;padding:16px;margin-top:12px}
+.scen{display:block;width:100%;text-align:right;min-height:58px;margin:8px 0;border-radius:13px;border:1px solid #334155;background:#1e293b;color:#fff;padding:12px 14px;font-size:17px;font-weight:700}
+.scen small{display:block;color:#aebdd0;font-weight:400;font-size:13px;margin-top:3px}
+.bar{height:8px;background:#0b1017;border-radius:99px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:#22c55e}
+.step{display:flex;gap:10px;align-items:flex-start;background:#1e293b;border:1px solid #334155;border-radius:12px;padding:12px;margin:8px 0;font-size:17px;line-height:1.4}
+.num{flex:0 0 30px;height:30px;border-radius:50%;background:#b45309;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800}
+.opt{display:block;width:100%;text-align:right;min-height:56px;margin:8px 0;border-radius:13px;border:1px solid #3b4c66;background:#223149;color:#fff;padding:12px 14px;font-size:17px;line-height:1.35}
+.opt.right{background:#14532d;border-color:#22c55e}
+.opt.wrong{background:#5b1d1d;border-color:#ef4444}
+.opt:disabled{opacity:.55}
+.opt.right:disabled,.opt.wrong:disabled{opacity:1}
+.big{min-height:56px;border-radius:13px;border:0;background:#d97706;color:#fff;font-size:18px;font-weight:800;padding:12px 20px;width:100%;margin-top:12px}
+.ghost{min-height:52px;border-radius:13px;border:1px solid #3b4c66;background:transparent;color:#dbe7f5;font-size:16px;padding:10px 16px;width:100%;margin-top:10px}
+.feedback{min-height:28px;font-size:17px;font-weight:700;margin-top:10px}
+.ok{color:#4ade80}.bad{color:#f87171}
+.prompt{font-size:20px;line-height:1.45;font-weight:700}
+.sub{color:#aebdd0;font-size:15px;line-height:1.45}
+.timer{font-size:30px;font-weight:800;text-align:center}
+.hidden{display:none!important}
+@media (orientation:landscape){.wrap{max-width:860px}.modes{grid-template-columns:repeat(4,1fr)}.mode{min-height:104px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>🚨 מצבי חירום</h1><button id="soundBtn" aria-label="צליל">🔇</button></header>
+<div class="marker">מצבי חירום · גרסה 1 · לימוד ותרגול</div>
+<div class="stats" id="stats"></div>
+<main id="app"></main>
+</div>
+<script>
+"use strict";
+const DATA=[
+{name:"נדנודי שינה",meaning:"התפרעות אסירים",steps:["הפעלת מצב חירום.","סגירת אגפים וספירה.","ריכוז כוחות.","תגבור נק' שולטות ונק' תורפה.","הידברות עם האסירים.","איסוף מודיעין.","תדרוך כוחות וחלוקת תפקידים.","זיווד הכוח (בהתאם לאירוע).","פיזור הכוח למקום האירוע.","תדרוך לפני פריצה.","לוודא תמונת מצב במהלך האירוע.","לוודא חזרת הסוהרים וציוד.","סיכום ותחקור האירוע.","שליחת סגל ואסירים לבדיקה רפואית.","החזרת הסוהרים לנקודות.","הכרזת רגיעה בביס\"ר"]},
+{name:"לפיד בוער",meaning:"שריפה",steps:["הפעלת מצב חירום.","סגירת אגפים וספירה.","ריכוז כוחות.","תגבור נק' שולטות ונק' תורפה.","תדרוך כוחות וחלוקת תפקידים.","זיווד הכוח (בהתאם לאירוע).","השתלטות על השריפה.","לוודא תמונת מצב.","לוודא חזרה של הסוהרים והציוד.","שליחת סגל ואסירים לבדיקה רפואית.","הזמנת חוקר שריפות.","סיכום ותחקור אירוע.","החזרת הסוהרים לנקודות.","הכרזת רגיעה בביס\"ר."]},
+{name:"ענן עשן",meaning:"בריחה",steps:["הפעלת מצב חירום.","סגירת אגפים וספירה.","ריכוז כוחות.","תגבור נק' שולטות ונק' תורפה.","תדרוך כוחות וחלוקת תפקידים.","זיווד הכוח (בהתאם לאירוע).","עדכון למשטרת ישראל.","חתירה למגע של הצוות.","לוודא תמונת מצב.","לוודא חזרה של הסוהרים והציוד.","סיכום אירוע ותחקור.","החזרת הסוהרים לנקודות.","הכרזת רגיעה בביס\"ר."]},
+{name:"כור היתוך",meaning:"חטיפת בן ערובה",steps:["דיווח למשלט/מפקד משמרת.","הפעלת מצב חירום שקט (תלוי).","סגירת אגפים וספירה.","ריכוז כוחות.","תגבור נק' שולטות ונק' תורפה.","דיווח למשטרת ישראל ימ\"מ ומצדה.","הכנת צוות מו\"מ","ניהול משא ומתן על מנת עיכוב. (אין להבטיח דבר)","במקרה של סכנת חיים תתבצע פריצה מידית.","סיכום אירוע ותחקור."]},
+{name:"שועל בכרם",meaning:"תקיפת מתקן",steps:["הפעלת מצב חירום.","סגירת אגפים וספירה.","ריכוז כוחות ותדרוך.","זיווד הכוח (בהתאם לאירוע).","תגבור נק' שולטות ונק' תורפה.","חתירה למגע.","לוודא תמונת מצב.","לוודא חזרה של הסוהרים והציוד.","סיכום אירוע ותחקור.","החזרת הסוהרים לנק'.","הכרזת רגיעה בביס\"ר."]},
+{name:"דורס תלם",meaning:"ירי טילים",steps:["הפעלת מצב חירום (צבע אדום).","סגירת אגפים.","להנחות את כלל הסגל והאסירים ללכת למרחב מוגן.","לוודא שכולם נוכחים. (סוהרים אסירים).","סיכום אירוע ותחקור.","החזרת הסוהרים לנק'.","הכרזת רגיעה בביס\"ר."]},
+{name:"איילת אהבים",meaning:"תנאי מזג אויר",steps:["הפעלת מצב חירום שקט.","סגירת אגפים וספירה.","ריכוז כוחות ותדרוך.","תגבור נק' שולטות ונק' תורפה","הוצאת צוותים לסריקות","להנחות את המשלט לעירנות במצלמות.","סיכום מצב החירום.","החזרת הסוהרים לנק'","הכרזת חזרה לשגרה בביס\"ר."]}
+];
+const KEY="emergencyDrillV1";
+let S=load();
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.v===1)return s;}catch(e){}
+ return{v:1,score:0,streak:0,bestStreak:0,dailyStreak:0,lastDay:"",sound:false,weights:{},mastery:{}};}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){}}
+function today(){return new Date().toISOString().slice(0,10);}
+function touchDay(){const t=today();if(S.lastDay===t)return;
+ const y=new Date(Date.now()-864e5).toISOString().slice(0,10);
+ S.dailyStreak=(S.lastDay===y)?S.dailyStreak+1:1;S.lastDay=t;save();}
+function mastery(i){const m=S.mastery[i];if(!m||!(m.c+m.w))return 0;return Math.round(100*m.c/(m.c+m.w));}
+function record(i,stepIdx,ok){touchDay();const k=i+":"+stepIdx;
+ S.weights[k]=Math.max(0,(S.weights[k]||0)+(ok?-1:3));
+ const m=S.mastery[i]||(S.mastery[i]={c:0,w:0});ok?m.c++:m.w++;
+ if(ok){S.score+=10;S.streak++;S.bestStreak=Math.max(S.bestStreak,S.streak);}else{S.streak=0;}
+ save();renderStats();}
+function renderStats(){document.getElementById("stats").innerHTML=
+ `<div class="stat">⭐ ניקוד <b>${S.score}</b></div><div class="stat">🔥 רצף <b>${S.streak}</b></div>`+
+ `<div class="stat">📅 ימים ברצף <b>${S.dailyStreak}</b></div>`;
+ document.getElementById("soundBtn").textContent=S.sound?"🔊":"🔇";}
+let AC=null;
+function beep(ok){if(!S.sound)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();
+ const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=ok?880:220;
+ g.gain.setValueAtTime(.12,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+.18);
+ o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+.2);}catch(e){}}
+document.getElementById("soundBtn").onclick=()=>{S.sound=!S.sound;save();renderStats();beep(true);};
+const app=document.getElementById("app");
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function weightedPick(items){ // items: {i,step} weight from mistakes
+ let total=0;const ws=items.map(it=>{const w=1+(S.weights[it.i+":"+it.step]||0)*2;total+=w;return w;});
+ let r=Math.random()*total;for(let n=0;n<items.length;n++){r-=ws[n];if(r<=0)return items[n];}return items[items.length-1];}
+function home(){app.innerHTML=`<div class="modes">
+ <button class="mode" onclick="pickScenario('learn')">📖 לימוד<small>השלבים אחד־אחד, בקצב שלך</small></button>
+ <button class="mode" onclick="pickScenario('order')">🧩 סדר את השלבים<small>הקש על השלבים לפי הסדר הנכון</small></button>
+ <button class="mode" onclick="nextStepGame()">➡️ מה הצעד הבא<small>בחר את ההמשך מתוך 4</small></button>
+ <button class="mode" onclick="quickGame()">⏱️ תרחיש מהיר<small>שם קוד, משמעות ו־3 צעדים ראשונים</small></button></div>
+ <div class="card"><div class="prompt">שליטה בתרחישים</div>${DATA.map((d,i)=>
+  `<div class="sub" style="margin-top:10px">${esc(d.name)} (${esc(d.meaning)}) · ${mastery(i)}%</div><div class="bar"><i style="width:${mastery(i)}%"></i></div>`).join("")}
+ <div class="sub" style="margin-top:12px">ההתקדמות נשמרת בדפדפן הזה. פתח תמיד באותו דפדפן.</div></div>`;}
+function pickScenario(mode){app.innerHTML=`<div class="card"><div class="prompt">בחר תרחיש</div>`+
+ DATA.map((d,i)=>`<button class="scen" onclick="${mode==="learn"?`learn(${i})`:`orderGame(${i})`}">${esc(d.name)}<small>${esc(d.meaning)} · ${d.steps.length} שלבים · שליטה ${mastery(i)}%</small></button>`).join("")+
+ `<button class="ghost" onclick="home()">חזרה</button></div>`;}
+let learnState=null;
+function learn(i){learnState={i,shown:1,full:false};renderLearn();}
+function renderLearn(){const d=DATA[learnState.i];const n=learnState.full?d.steps.length:learnState.shown;
+ app.innerHTML=`<div class="card"><div class="prompt">${esc(d.name)} <span class="sub">(${esc(d.meaning)})</span></div>
+ ${d.steps.slice(0,n).map((s,j)=>`<div class="step"><div class="num">${j+1}</div><div>${esc(s)}</div></div>`).join("")}
+ ${!learnState.full&&learnState.shown<d.steps.length?`<button class="big" onclick="learnState.shown++;renderLearn()">השלב הבא (${learnState.shown} מתוך ${d.steps.length})</button>`:""}
+ <button class="ghost" onclick="learnState.full=!learnState.full;renderLearn()">${learnState.full?"הצג אחד־אחד":"הצג את כל השלבים"}</button>
+ <button class="ghost" onclick="orderGame(${learnState.i})">עכשיו לתרגל: סדר את השלבים</button>
+ <button class="ghost" onclick="home()">חזרה</button></div>`;}
+let ord=null;
+function orderGame(i){const d=DATA[i];let pool=shuffle(d.steps.map((s,j)=>j));
+ if(pool.every((v,j)=>v===j))pool.reverse();
+ ord={i,pool,next:0,mistakes:0,done:new Set()};renderOrder("");}
+function renderOrder(fb){const d=DATA[ord.i];
+ app.innerHTML=`<div class="card"><div class="prompt">${esc(d.name)} <span class="sub">(${esc(d.meaning)})</span></div>
+ <div class="sub">הקש על השלבים לפי הסדר. הושלמו ${ord.next} מתוך ${d.steps.length} · טעויות ${ord.mistakes}</div>
+ ${d.steps.slice(0,ord.next).map((s,j)=>`<div class="step"><div class="num">${j+1}</div><div>${esc(s)}</div></div>`).join("")}
+ ${ord.pool.filter(j=>!ord.done.has(j)).map(j=>`<button class="opt" onclick="orderTap(${j},this)">${esc(d.steps[j])}</button>`).join("")}
+ <div class="feedback" id="fb">${fb}</div>
+ <button class="ghost" onclick="home()">חזרה</button></div>`;}
+function orderTap(j,btn){const d=DATA[ord.i];
+ if(j===ord.next){ord.done.add(j);ord.next++;record(ord.i,j,true);beep(true);
+  if(ord.next>=d.steps.length){app.innerHTML=`<div class="card"><div class="prompt">✅ סיימת את ${esc(d.name)}</div>
+   <div class="sub">${d.steps.length} שלבים, ${ord.mistakes} טעויות. שליטה בתרחיש: ${mastery(ord.i)}%</div>
+   <button class="big" onclick="orderGame(${ord.i})">עוד פעם</button>
+   <button class="ghost" onclick="pickScenario('order')">תרחיש אחר</button>
+   <button class="ghost" onclick="home()">חזרה</button></div>`;return;}
+  renderOrder('<span class="ok">נכון ✓</span>');}
+ else{ord.mistakes++;record(ord.i,ord.next,false);beep(false);
+  btn.classList.add("wrong");btn.disabled=true;
+  document.getElementById("fb").innerHTML='<span class="bad">לא זה הצעד הבא. נסה שוב.</span>';}}
+function nextOptions(i,step){const correct=DATA[i].steps[step+1];const pool=new Set();
+ DATA[i].steps.forEach((s,j)=>{if(j!==step+1&&s!==correct)pool.add(s);});
+ DATA.forEach((d,k)=>{if(k!==i)d.steps.forEach(s=>{if(s!==correct)pool.add(s);});});
+ return shuffle([correct,...shuffle([...pool]).slice(0,3)]);}
+let nxt=null;
+function nextStepGame(){const items=[];DATA.forEach((d,i)=>{for(let j=0;j<d.steps.length-1;j++)items.push({i,step:j});});
+ const pick=weightedPick(items);nxt={i:pick.i,step:pick.step,answered:false};
+ const d=DATA[nxt.i],opts=nextOptions(nxt.i,nxt.step);
+ app.innerHTML=`<div class="card"><div class="prompt">${esc(d.name)} <span class="sub">(${esc(d.meaning)})</span></div>
+ <div class="sub">שלב ${nxt.step+1} מתוך ${d.steps.length}:</div>
+ <div class="step"><div class="num">${nxt.step+1}</div><div>${esc(d.steps[nxt.step])}</div></div>
+ <div class="prompt">מה הצעד הבא?</div>
+ ${opts.map(o=>`<button class="opt" onclick="nextTap(this,'${encodeURIComponent(o)}')">${esc(o)}</button>`).join("")}
+ <div class="feedback" id="fb"></div>
+ <button class="ghost" onclick="home()">חזרה</button></div>`;}
+function nextTap(btn,enc){if(nxt.answered)return;const val=decodeURIComponent(enc);
+ const correct=DATA[nxt.i].steps[nxt.step+1];const ok=val===correct;
+ if(ok){nxt.answered=true;btn.classList.add("right");record(nxt.i,nxt.step+1,true);beep(true);
+  document.querySelectorAll(".opt").forEach(b=>b.disabled=true);
+  document.getElementById("fb").innerHTML='<span class="ok">נכון ✓</span>';
+  const b=document.createElement("button");b.className="big";b.textContent="שאלה הבאה";
+  b.onclick=nextStepGame;app.querySelector(".card").appendChild(b);}
+ else{btn.classList.add("wrong");btn.disabled=true;record(nxt.i,nxt.step+1,false);beep(false);
+  document.getElementById("fb").innerHTML='<span class="bad">לא נכון. נסה שוב.</span>';}}
+let quick=null,timerInt=null;
+function quickGame(){clearInterval(timerInt);
+ const items=DATA.map((d,i)=>({i,step:0}));const pick=weightedPick(items);
+ quick={i:pick.i,stage:0,mistakes:0,start:Date.now(),elapsed:0};
+ timerInt=setInterval(()=>{const el=document.getElementById("timer");
+  if(el)el.textContent=((Date.now()-quick.start)/1000).toFixed(1)+" שנ׳";},100);
+ renderQuick();}
+function renderQuick(){const d=DATA[quick.i];
+ let body="";
+ if(quick.stage===0){const opts=shuffle(DATA.map(x=>x.meaning));
+  body=`<div class="prompt">מה המשמעות של שם הקוד?</div>`+
+   opts.map(o=>`<button class="opt" onclick="quickMeaning(this,'${encodeURIComponent(o)}')">${esc(o)}</button>`).join("");}
+ else if(quick.stage<=3){const step=quick.stage-1;
+  const correct=d.steps[step];const pool=new Set();
+  DATA.forEach(x=>x.steps.forEach(s=>{if(s!==correct)pool.add(s);}));
+  const opts=shuffle([correct,...shuffle([...pool]).slice(0,3)]);
+  body=`<div class="prompt">צעד ${quick.stage} מתוך 3:</div>`+
+   opts.map(o=>`<button class="opt" onclick="quickStep(this,'${encodeURIComponent(o)}')">${esc(o)}</button>`).join("");}
+ app.innerHTML=`<div class="card"><div class="timer" id="timer">0.0 שנ׳</div>
+ <div class="prompt" style="text-align:center;font-size:30px">${esc(d.name)}</div>${body}
+ <div class="feedback" id="fb"></div><button class="ghost" onclick="clearInterval(timerInt);home()">חזרה</button></div>`;}
+function quickMeaning(btn,enc){const ok=decodeURIComponent(enc)===DATA[quick.i].meaning;
+ if(ok){record(quick.i,0,true);beep(true);quick.stage=1;renderQuick();}
+ else{quick.mistakes++;record(quick.i,0,false);beep(false);btn.classList.add("wrong");btn.disabled=true;
+  document.getElementById("fb").innerHTML='<span class="bad">לא נכון. נסה שוב.</span>';}}
+function quickStep(btn,enc){const step=quick.stage-1;
+ const ok=decodeURIComponent(enc)===DATA[quick.i].steps[step];
+ if(ok){record(quick.i,step,true);beep(true);quick.stage++;
+  if(quick.stage>3){clearInterval(timerInt);const sec=((Date.now()-quick.start)/1000).toFixed(1);
+   app.innerHTML=`<div class="card"><div class="prompt">✅ ${esc(DATA[quick.i].name)} (${esc(DATA[quick.i].meaning)})</div>
+   <div class="sub">זמן: ${sec} שניות · טעויות: ${quick.mistakes}</div>
+   ${DATA[quick.i].steps.slice(0,3).map((s,j)=>`<div class="step"><div class="num">${j+1}</div><div>${esc(s)}</div></div>`).join("")}
+   <button class="big" onclick="quickGame()">תרחיש מהיר נוסף</button>
+   <button class="ghost" onclick="home()">חזרה</button></div>`;return;}
+  renderQuick();}
+ else{quick.mistakes++;record(quick.i,step,false);beep(false);btn.classList.add("wrong");btn.disabled=true;
+  document.getElementById("fb").innerHTML='<span class="bad">לא נכון. נסה שוב.</span>';}}
+renderStats();home();
+</script>
+</body>
+</html>
